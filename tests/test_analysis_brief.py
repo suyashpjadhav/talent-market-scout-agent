@@ -683,3 +683,9 @@ def test_skills_insight_uses_total_analysed_postings_denominator():
     skills_ins = next(i for i in out["brief"]["insights"] if i["dimension"] == "skills")
     assert skills_ins["posting_count"] == 24
     assert skills_ins["text"] == "Java appears in 11 of 24 postings (46%); 3 postings listed no specific skills."
+
+
+def test_write_brief_prompt_has_no_copied_example_sentence():
+    from agent.prompts import WRITE_BRIEF_SYSTEM_PROMPT
+
+    assert "Many employers posted recently for similar roles" not in WRITE_BRIEF_SYSTEM_PROMPT
