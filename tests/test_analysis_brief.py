@@ -16,7 +16,7 @@ from agent.analysis.numbers import (
     compute_outlook_label,
     confidence_for_count,
 )
-from agent.analysis.skills import canonicalize_skill, merge_skills
+from agent.analysis.skills import canonicalize_skill, display_skill_name, merge_skills
 from agent.graph import build_graph
 from agent.llm import invoke_structured
 from agent.nodes.write_brief import write_brief_node
@@ -110,39 +110,69 @@ def test_confidence_and_outlook_functions():
     assert confidence_for_count(10) == "Medium"
     assert confidence_for_count(9) == "Low"
 
-    # Low hiring pressure -> Favourable
-    assert compute_outlook_label(
-        relevant_count=5,
-        pages_fetched=2,
-        distinct_employers=3,
-        recency_30d_share=0.2,
-        recency_7d_share=0.0,
-        seniority_ask_share=0.0,
-    )[0] == "Favourable"
-
-    # Many employers + very recent postings must NOT be Favourable
-    label_busy, score_busy = compute_outlook_label(
-        relevant_count=34,
+    # 1) Large-pool role in a big metro with many recent postings and no pay premium -> Competitive
+    label_metro, score_metro, bd_metro = compute_outlook_label(
+        relevant_count=24,
         pages_fetched=4,
-        distinct_employers=32,
+        distinct_employers=23,
         recency_30d_share=1.0,
-        recency_7d_share=0.65,
-        seniority_ask_share=0.35,
+        recency_7d_share=0.67,
+        seniority_ask_share=0.25,
+        above_median_pay_signal=False,
+        fetch_attempts=1,
     )
-    assert label_busy in {"Competitive", "Hard to fill"}
-    assert label_busy != "Favourable"
-    assert score_busy >= 35
+    assert label_metro == "Competitive"
+    assert 35 <= score_metro < 70
+    assert bd_metro["total"] == score_metro
 
-    # High pressure -> Hard to fill
-    assert compute_outlook_label(
-        relevant_count=40,
-        pages_fetched=4,
-        distinct_employers=30,
-        recency_30d_share=1.0,
-        recency_7d_share=0.8,
-        seniority_ask_share=0.7,
+    # 2a) Hard to fill via senior-heavy asks + premium pay
+    label_senior, _, _ = compute_outlook_label(
+        relevant_count=30,
+        pages_fetched=3,
+        distinct_employers=20,
+        recency_30d_share=0.9,
+        recency_7d_share=0.5,
+        seniority_ask_share=0.85,
         above_median_pay_signal=True,
-    )[0] == "Hard to fill"
+        fetch_attempts=1,
+    )
+    assert label_senior == "Hard to fill"
+
+    # 2b) Hard to fill via thin supply even after broadening + specialised/senior asks
+    label_thin, _, _ = compute_outlook_label(
+        relevant_count=6,
+        pages_fetched=4,
+        distinct_employers=5,
+        recency_30d_share=0.8,
+        recency_7d_share=0.5,
+        seniority_ask_share=0.65,
+        above_median_pay_signal=False,
+        fetch_attempts=3,
+    )
+    assert label_thin == "Hard to fill"
+
+    # 3) Few postings for a common role in a small location -> Favourable or Competitive, not Hard to fill
+    label_small, _, _ = compute_outlook_label(
+        relevant_count=5,
+        pages_fetched=1,
+        distinct_employers=4,
+        recency_30d_share=0.4,
+        recency_7d_share=0.2,
+        seniority_ask_share=0.1,
+        above_median_pay_signal=False,
+        fetch_attempts=1,
+    )
+    assert label_small in {"Favourable", "Competitive"}
+    assert label_small != "Hard to fill"
+
+
+def test_display_skill_names_acronyms():
+    assert display_skill_name("cac") == "CAC"
+    assert display_skill_name("gcp") == "GCP"
+    assert display_skill_name("etl") == "ETL"
+    assert display_skill_name("kpi") == "KPI"
+    assert display_skill_name("dbt") == "DBT"
+    assert display_skill_name("java") == "Java"
 
 
 def test_synthetic_250_postings_send_batching_path():
@@ -335,6 +365,8 @@ def test_write_brief_jargon_postcheck_retries_once():
     assert calls["n"] == 2
     assert "postings_with_pay" not in out["brief"]["summary"]
     assert "0.2059" not in out["brief"]["insights"][2]["text"]
+    assert not out["brief"]["hiring_outlook"]["reason"].lower().startswith("favourable")
+    assert "total" in out["brief"]["run_notes"]["outlook_score"]
 
 
 def test_malformed_output_retries_then_falls_back(monkeypatch):
