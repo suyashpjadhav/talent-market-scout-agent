@@ -7,10 +7,11 @@ from pathlib import Path
 from typing import Any, Type, TypeVar
 
 from dotenv import load_dotenv
+from langchain_core.exceptions import OutputParserException
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 load_dotenv()
 
@@ -82,7 +83,7 @@ def get_llm(cheap: bool = False, for_tools: bool = False) -> Any:
             "model": model_name,
             "api_key": api_key,
             "temperature": 0,
-            "timeout": 30.0,
+            "timeout": 60.0,
             "max_retries": 0,
         }
         if _is_reasoning_model(model_name):
@@ -110,6 +111,13 @@ def _is_transient_error(exc: Exception) -> bool:
         return True
     msg = str(exc).lower()
     return any(marker in msg for marker in _TRANSIENT_MARKERS)
+
+
+def _is_malformed_output_error(exc: Exception) -> bool:
+    if isinstance(exc, (ValidationError, OutputParserException, json.JSONDecodeError)):
+        return True
+    msg = str(exc).lower()
+    return any(k in msg for k in ("validation error", "json", "structured output", "failed to parse"))
 
 
 def _sanitize_error_reason(exc: Exception) -> str:
@@ -141,19 +149,25 @@ def _cache_path(model_label: str, schema: Type[T], prompt_text: str) -> Path:
 
 def _invoke_with_retry(
     chain: Any,
-    inputs: dict[str, Any],
+    inputs: Any,
     max_attempts: int = 2,
     backoff_seconds: float = 0.5,
+    retry_on_malformed: bool = False,
 ) -> Any:
     last_exc: Exception | None = None
     for attempt in range(max_attempts):
         try:
-            return chain.invoke(inputs)
+            out = chain.invoke(inputs)
+            if retry_on_malformed and out is None:
+                raise OutputParserException("Structured output returned None")
+            return out
         except Exception as exc:
             last_exc = exc
-            if not _is_transient_error(exc) or attempt + 1 >= max_attempts:
+            retryable = _is_transient_error(exc) or (retry_on_malformed and _is_malformed_output_error(exc))
+            if not retryable or attempt + 1 >= max_attempts:
                 raise
-            time.sleep(backoff_seconds * (2 ** attempt))
+            if _is_transient_error(exc):
+                time.sleep(backoff_seconds * (2 ** attempt))
     assert last_exc is not None
     raise last_exc
 
@@ -183,10 +197,14 @@ def invoke_structured(
 
     try:
         result = _invoke_with_retry(
-            primary_chain, inputs, max_attempts=2, backoff_seconds=retry_backoff
+            primary_chain,
+            inputs,
+            max_attempts=2,
+            backoff_seconds=retry_backoff,
+            retry_on_malformed=True,
         )
     except Exception as primary_exc:
-        if not _is_transient_error(primary_exc):
+        if not (_is_transient_error(primary_exc) or _is_malformed_output_error(primary_exc)):
             raise LLMUnavailableError(
                 f"LLM call failed on {model_label}: {_sanitize_error_reason(primary_exc)}"
             ) from primary_exc
@@ -201,7 +219,11 @@ def invoke_structured(
         fb_chain = prompt | _with_structured(fb_model, schema)
         try:
             result = _invoke_with_retry(
-                fb_chain, inputs, max_attempts=2, backoff_seconds=retry_backoff
+                fb_chain,
+                inputs,
+                max_attempts=2,
+                backoff_seconds=retry_backoff,
+                retry_on_malformed=True,
             )
         except Exception as fb_exc:
             raise LLMUnavailableError(

@@ -67,3 +67,45 @@ Rules:
 - Do not make redundant calls with the exact same parameters.
 - When you are done fetching, reply with a brief summary of what you fetched.
 """
+
+SKILL_EXTRACT_SYSTEM_PROMPT = """You are a technical skill extractor. For each job posting in the batch, extract concrete, specific technical skills, tools, languages, frameworks, platforms, and methodologies explicitly mentioned in the title, qualifications, or description.
+
+Rules:
+- Return one entry per posting_id in the batch.
+- Keep skill names short and canonical (e.g. "SQL", "Python", "Power BI", "Tableau", "Excel", "AWS", "PostgreSQL", "A/B Testing").
+- Do NOT include soft skills (e.g. "communication", "teamwork") or generic phrases ("data analysis", "problem solving").
+- If a posting lists no concrete technical skills, return an empty skills list for that posting_id.
+"""
+
+SKILL_EXTRACT_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ("system", SKILL_EXTRACT_SYSTEM_PROMPT),
+        ("human", "Postings batch (JSON):\n{batch_json}"),
+    ]
+)
+
+WRITE_BRIEF_SYSTEM_PROMPT = """You are a talent market analyst writing a concise, evidence-backed MarketBrief from pre-computed statistics.
+
+Rules:
+- NEVER invent, estimate, or alter any numbers, counts, currencies, or percentages. Use ONLY the numbers provided in the computed analysis JSON.
+- summary: 2 to 3 crisp sentences summarizing demand, compensation availability/range, and top skills.
+- insights: provide 3 insights covering dimensions "demand", "pay", and "skills" in that order.
+  - Each insight's text must cite only computed figures from the analysis.
+  - If postings_with_pay is 0, state clearly in the "pay" insight that no salary data was disclosed in the analysed postings.
+  - If relevant_count < 10, state clearly that sample size is small / low-data.
+- hiring_outlook: set label to the computed outlook label ("{outlook_label}") and write a one-line reason grounded in the computed volume, employer diversity, recency, and pay disclosure.
+- recommendations: set job_title to "{job_title}", salary_band to the computed band (or null if no pay data), and top_skills to the top computed skills.
+- run_notes: preserve the provided run_notes fields.
+"""
+
+WRITE_BRIEF_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ("system", WRITE_BRIEF_SYSTEM_PROMPT),
+        (
+            "human",
+            "HiringRequest: {request_json}\n\n"
+            "Computed Analysis: {analysis_json}\n\n"
+            "Run Notes Context: {run_notes_json}\n",
+        ),
+    ]
+)
