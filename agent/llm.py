@@ -2,9 +2,12 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
+import warnings
+from collections import Counter
 from pathlib import Path
-from typing import Any, Type, TypeVar
+from typing import Any, Optional, Type, TypeVar
 
 from dotenv import load_dotenv
 from langchain_core.exceptions import OutputParserException
@@ -14,10 +17,34 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ValidationError
 
 load_dotenv()
+warnings.filterwarnings(
+    "ignore",
+    message=r".*uses fixed sampling defaults.*",
+    category=UserWarning,
+)
 
 T = TypeVar("T", bound=BaseModel)
 
 _CACHE_DIR = Path(".cache") / "llm"
+_CALL_LOCK = threading.Lock()
+_CALL_COUNTS: Counter[str] = Counter()
+
+
+def reset_call_counts() -> None:
+    with _CALL_LOCK:
+        _CALL_COUNTS.clear()
+
+
+def record_llm_call(model_name: str) -> None:
+    with _CALL_LOCK:
+        _CALL_COUNTS[model_name] += 1
+
+
+def get_call_counts() -> dict[str, int]:
+    with _CALL_LOCK:
+        return dict(_CALL_COUNTS)
+
+
 _TRANSIENT_MARKERS = (
     "429",
     "rate limit",
@@ -102,6 +129,36 @@ def get_llm(cheap: bool = False, for_tools: bool = False) -> Any:
     )
 
 
+def _is_daily_quota_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        marker in msg
+        for marker in (
+            "perday",
+            "per_day",
+            "requests per day",
+            "daily quota",
+            "generaterequestsperday",
+        )
+    )
+
+
+def _extract_retry_delay_seconds(exc: Exception, max_seconds: float = 60.0) -> Optional[float]:
+    msg = str(exc)
+    for pattern in (
+        r"retry\s+in\s+(\d+(?:\.\d+)?)\s*s",
+        r"retry_delay\s*\{\s*seconds:\s*(\d+(?:\.\d+)?)",
+        r"retrydelay[\"']?\s*:\s*[\"']?(\d+(?:\.\d+)?)s?",
+    ):
+        m = re.search(pattern, msg, re.IGNORECASE)
+        if m:
+            try:
+                return min(max_seconds, max(0.0, float(m.group(1))))
+            except ValueError:
+                return None
+    return None
+
+
 def _is_transient_error(exc: Exception) -> bool:
     status = getattr(exc, "status_code", None)
     if isinstance(status, int) and (status == 429 or 500 <= status < 600):
@@ -153,21 +210,30 @@ def _invoke_with_retry(
     max_attempts: int = 2,
     backoff_seconds: float = 0.5,
     retry_on_malformed: bool = False,
+    model_label: Optional[str] = None,
 ) -> Any:
     last_exc: Exception | None = None
     for attempt in range(max_attempts):
         try:
+            if model_label:
+                record_llm_call(model_label)
             out = chain.invoke(inputs)
             if retry_on_malformed and out is None:
                 raise OutputParserException("Structured output returned None")
             return out
         except Exception as exc:
             last_exc = exc
+            if _is_daily_quota_error(exc):
+                raise
             retryable = _is_transient_error(exc) or (retry_on_malformed and _is_malformed_output_error(exc))
             if not retryable or attempt + 1 >= max_attempts:
                 raise
             if _is_transient_error(exc):
-                time.sleep(backoff_seconds * (2 ** attempt))
+                parsed_delay = _extract_retry_delay_seconds(exc, max_seconds=60.0)
+                if parsed_delay is not None:
+                    time.sleep(parsed_delay)
+                else:
+                    time.sleep(backoff_seconds * (2 ** attempt))
     assert last_exc is not None
     raise last_exc
 
@@ -202,6 +268,7 @@ def invoke_structured(
             max_attempts=2,
             backoff_seconds=retry_backoff,
             retry_on_malformed=True,
+            model_label=model_label,
         )
     except Exception as primary_exc:
         if not (_is_transient_error(primary_exc) or _is_malformed_output_error(primary_exc)):
@@ -224,6 +291,7 @@ def invoke_structured(
                 max_attempts=2,
                 backoff_seconds=retry_backoff,
                 retry_on_malformed=True,
+                model_label=fallback_name,
             )
         except Exception as fb_exc:
             raise LLMUnavailableError(
