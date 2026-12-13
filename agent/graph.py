@@ -4,15 +4,18 @@ from typing import Any, Literal
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 from pydantic import BaseModel
 
 from agent import schemas as agent_schemas
 from agent.nodes.analyse import analyse_node
 from agent.nodes.broaden import broaden_node
 from agent.nodes.clarify import clarify_node
+from agent.nodes.extract_skills import SKILL_BATCH_SIZE, extract_skills_node
 from agent.nodes.fetch_postings import MIN_POSTINGS, fetch_postings_node
 from agent.nodes.intake import MAX_CLARIFICATION_ROUNDS, intake_node
 from agent.nodes.plan_search import plan_search_node
+from agent.nodes.write_brief import write_brief_node
 from agent.state import AgentState
 
 _ALLOWED_SCHEMA_MODELS = [
@@ -36,13 +39,24 @@ def route_after_intake(state: AgentState) -> Literal["clarify", "plan_search"]:
     return "clarify"
 
 
-def route_after_fetch(state: AgentState) -> Literal["broaden", "analyse"]:
+def route_after_fetch(state: AgentState) -> Literal["broaden", "fan_out_skills"]:
     """Broaden the search if fewer than MIN_POSTINGS were found and retries remain."""
     postings = state.get("postings", [])
     attempts = state.get("fetch_attempts", 0)
     if len(postings) < MIN_POSTINGS and attempts < 3:
         return "broaden"
-    return "analyse"
+    return "fan_out_skills"
+
+
+def route_skill_batches(state: AgentState) -> list[Send] | Literal["analyse"]:
+    """Fan out skill extraction in batches of SKILL_BATCH_SIZE using LangGraph Send."""
+    postings = state.get("postings", [])
+    if not postings:
+        return "analyse"
+    return [
+        Send("extract_skills", {"batch": postings[i : i + SKILL_BATCH_SIZE]})
+        for i in range(0, len(postings), SKILL_BATCH_SIZE)
+    ]
 
 
 def build_graph(llm: Any = None, checkpointer: Any = None, jsearch_client: Any = None):
@@ -57,7 +71,10 @@ def build_graph(llm: Any = None, checkpointer: Any = None, jsearch_client: Any =
         lambda state: fetch_postings_node(state, llm=llm, jsearch_client=jsearch_client),
     )
     builder.add_node("broaden", broaden_node)
+    builder.add_node("fan_out_skills", lambda _state: {})
+    builder.add_node("extract_skills", lambda state: extract_skills_node(state, llm=llm))
     builder.add_node("analyse", analyse_node)
+    builder.add_node("write_brief", lambda state: write_brief_node(state, llm=llm))
 
     builder.add_edge(START, "intake")
     builder.add_conditional_edges(
@@ -70,9 +87,16 @@ def build_graph(llm: Any = None, checkpointer: Any = None, jsearch_client: Any =
     builder.add_conditional_edges(
         "fetch_postings",
         route_after_fetch,
-        {"broaden": "broaden", "analyse": "analyse"},
+        {"broaden": "broaden", "fan_out_skills": "fan_out_skills"},
     )
     builder.add_edge("broaden", "fetch_postings")
-    builder.add_edge("analyse", END)
+    builder.add_conditional_edges(
+        "fan_out_skills",
+        route_skill_batches,
+        ["extract_skills", "analyse"],
+    )
+    builder.add_edge("extract_skills", "analyse")
+    builder.add_edge("analyse", "write_brief")
+    builder.add_edge("write_brief", END)
 
     return builder.compile(checkpointer=checkpointer or _default_checkpointer())

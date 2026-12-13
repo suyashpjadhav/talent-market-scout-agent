@@ -1,11 +1,14 @@
+import argparse
 import json
 import sys
 import uuid
+from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
 from langgraph.types import Command
 
+from agent.analysis.markdown import render_brief_markdown
 from agent.graph import build_graph
 from agent.llm import LLMUnavailableError
 
@@ -16,16 +19,31 @@ def _serialize(obj: Any) -> Any:
     return obj
 
 
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Talent Market Scout Agent CLI")
+    parser.add_argument("request", nargs="+", help="Hiring request, e.g. 'Data Analyst, Bangalore'")
+    parser.add_argument("--out", dest="out_dir", default=None, help="Directory to save brief and artifacts")
+    return parser.parse_args(argv)
+
+
 def main() -> int:
     load_dotenv()
 
-    if len(sys.argv) < 2 or not sys.argv[1].strip():
-        print('Usage: python run.py "<hiring request>"')
+    try:
+        args = _parse_args(sys.argv[1:])
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 1
+
+    raw_request = " ".join(args.request).strip()
+    if not raw_request:
+        print('Usage: python run.py "<hiring request>" [--out <dir>]')
         return 1
 
-    raw_request = " ".join(sys.argv[1:]).strip()
     thread_id = str(uuid.uuid4())
-    config = {"configurable": {"thread_id": thread_id}}
+    config: dict[str, Any] = {
+        "configurable": {"thread_id": thread_id},
+        "max_concurrency": 3,
+    }
 
     graph = build_graph()
     payload: Any = {
@@ -36,6 +54,7 @@ def main() -> int:
         "postings": [],
         "fetch_attempts": 0,
         "pages_used": 0,
+        "extracted_skills": [],
         "run_notes": [],
     }
 
@@ -62,21 +81,27 @@ def main() -> int:
 
         payload = Command(resume=answers)
 
-    postings = result.get("postings", [])
-    output = {
-        "thread_id": thread_id,
-        "request": _serialize(result.get("request")),
-        "search_plan": result.get("search_plan"),
-        "postings_count": len(postings),
-        "sample_titles": [p.get("title") for p in postings[:5]],
-        "fetch_attempts": result.get("fetch_attempts", 0),
-        "pages_used": result.get("pages_used", 0),
-        "qa_log": result.get("qa_log", []),
-        "assumptions": result.get("assumptions", []),
-        "run_notes": result.get("run_notes", []),
-    }
-    print("\nFinal state:")
-    print(json.dumps(output, indent=2))
+    brief = _serialize(result.get("brief"))
+    brief_md = render_brief_markdown(brief) if brief else ""
+
+    if args.out_dir:
+        out_path = Path(args.out_dir)
+        out_path.mkdir(parents=True, exist_ok=True)
+        (out_path / "brief.json").write_text(
+            json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        (out_path / "brief.md").write_text(brief_md, encoding="utf-8")
+        (out_path / "questions.json").write_text(
+            json.dumps(result.get("qa_log", []), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        (out_path / "postings.json").write_text(
+            json.dumps(result.get("postings", []), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    if brief_md:
+        print("\n" + brief_md)
+    else:
+        print(json.dumps({"thread_id": thread_id, "analysis": result.get("analysis")}, indent=2))
     return 0
 
 
