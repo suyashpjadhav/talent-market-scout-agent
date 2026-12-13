@@ -1,10 +1,14 @@
 import re
-from typing import Any
+from typing import Any, Optional
+
+from langchain_core.runnables import RunnableConfig
+from langgraph.store.base import BaseStore
 
 from agent.llm import invoke_structured
 from agent.prompts import INTAKE_PROMPT
 from agent.schemas import HiringRequest, IntakeResult
 from agent.state import AgentState
+from agent.store import load_user_prefs, save_user_prefs
 
 MAX_CLARIFICATION_ROUNDS = 2
 
@@ -135,12 +139,76 @@ def _apply_cap_assumptions(req: HiringRequest) -> tuple[HiringRequest, list[str]
     return updated, assumptions
 
 
-def intake_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
+def _apply_saved_preferences(
+    req: HiringRequest,
+    saved_prefs: dict[str, Any],
+    raw_request: str,
+    qa_log: list[dict[str, str]],
+) -> tuple[HiringRequest, list[str], list[str], bool]:
+    """Apply saved preferences only to fields left empty in req. Returns (req, assumptions, prefs_used, handled_currency)."""
+    updated = req.model_copy()
+    assumptions: list[str] = []
+    prefs_used: list[str] = []
+    handled_currency = False
+
+    if updated.seniority is None and saved_prefs.get("seniority"):
+        sen = str(saved_prefs["seniority"]).strip()
+        updated.seniority = sen
+        assumptions.append(f"Using your saved preference: {sen} seniority.")
+        prefs_used.append(f"seniority: {sen}")
+
+    if updated.remote is None and saved_prefs.get("remote") is not None:
+        rem = bool(saved_prefs["remote"])
+        updated.remote = rem
+        label = "remote roles" if rem else "onsite roles"
+        assumptions.append(f"Using your saved preference: {label}.")
+        prefs_used.append(f"remote: {label}")
+
+    if not _user_mentioned_currency(raw_request, qa_log) and saved_prefs.get("currency"):
+        saved_curr = str(saved_prefs["currency"]).strip().upper()
+        cc = (updated.country_code or "us").strip().lower()
+        local_curr, _ = _COUNTRY_CURRENCY.get(cc, ("USD", cc.upper()))
+        updated.currency = local_curr
+        handled_currency = True
+        if saved_curr != local_curr:
+            assumptions.append(
+                f"Your saved currency is {saved_curr}; figures are shown in {local_curr} (local) because no conversion is applied."
+            )
+            prefs_used.append(f"currency: {saved_curr} (kept local {local_curr})")
+        else:
+            assumptions.append(f"Using your saved preference: {saved_curr} currency.")
+            prefs_used.append(f"currency: {saved_curr}")
+
+    return updated, assumptions, prefs_used, handled_currency
+
+
+def _extract_explicit_preferences(
+    req: HiringRequest, raw_request: str, qa_log: list[dict[str, str]]
+) -> dict[str, Any]:
+    """Extract only preferences explicitly stated by the user in this request or clarifying answers."""
+    updates: dict[str, Any] = {}
+    if req.seniority and req.seniority.strip().lower() not in {"", "none", "any", "all"}:
+        updates["seniority"] = req.seniority.strip().lower()
+    if req.remote is not None:
+        updates["remote"] = bool(req.remote)
+    if _user_mentioned_currency(raw_request, qa_log) and req.currency and req.currency.strip():
+        updates["currency"] = req.currency.strip().upper()
+    return updates
+
+
+def intake_node(
+    state: AgentState,
+    config: Optional[RunnableConfig] = None,
+    store: Optional[BaseStore] = None,
+    llm: Any = None,
+) -> dict[str, Any]:
     """Parse the hiring request, evaluate clarity, or apply defaults after 2 rounds."""
     raw_request = state.get("raw_request", "")
     qa_log = state.get("qa_log", [])
     clarification_round = state.get("clarification_round", 0)
     at_cap = clarification_round >= MAX_CLARIFICATION_ROUNDS
+    user_id = str(((config or {}).get("configurable") or {}).get("user_id") or "anonymous")
+    saved_prefs = load_user_prefs(store, user_id)
 
     if at_cap:
         extra_instruction = (
@@ -176,30 +244,46 @@ def intake_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
     updated_request = result.request
     new_assumptions: list[str] = []
 
+    explicit_prefs = _extract_explicit_preferences(updated_request, raw_request, qa_log)
+    if explicit_prefs and store is not None:
+        save_user_prefs(store, user_id, explicit_prefs)
+
     if at_cap:
-        updated_request, cap_assumptions = _apply_cap_assumptions(updated_request)
-        updated_request, currency_assumptions = _apply_currency_default(
-            updated_request, raw_request, qa_log
+        updated_request, pref_assumptions, prefs_used, handled_currency = _apply_saved_preferences(
+            updated_request, saved_prefs, raw_request, qa_log
         )
+        updated_request, cap_assumptions = _apply_cap_assumptions(updated_request)
+        new_assumptions.extend(pref_assumptions)
         new_assumptions.extend(cap_assumptions)
-        new_assumptions.extend(currency_assumptions)
+        if not handled_currency:
+            updated_request, currency_assumptions = _apply_currency_default(
+                updated_request, raw_request, qa_log
+            )
+            new_assumptions.extend(currency_assumptions)
         return {
             "request": updated_request,
             "is_clear": True,
             "pending_questions": [],
             "assumptions": new_assumptions,
+            "preferences_used": prefs_used,
         }
 
     if result.is_clear:
-        updated_request, currency_assumptions = _apply_currency_default(
-            updated_request, raw_request, qa_log
+        updated_request, pref_assumptions, prefs_used, handled_currency = _apply_saved_preferences(
+            updated_request, saved_prefs, raw_request, qa_log
         )
-        new_assumptions.extend(currency_assumptions)
+        new_assumptions.extend(pref_assumptions)
+        if not handled_currency:
+            updated_request, currency_assumptions = _apply_currency_default(
+                updated_request, raw_request, qa_log
+            )
+            new_assumptions.extend(currency_assumptions)
         return {
             "request": updated_request,
             "is_clear": True,
             "pending_questions": [],
             "assumptions": new_assumptions,
+            "preferences_used": prefs_used,
         }
 
     return {

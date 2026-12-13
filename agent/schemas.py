@@ -142,6 +142,7 @@ class RunNotes(BaseModel):
     outlook_score: Optional[OutlookScoreBreakdown] = None
     queries_run: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
+    preferences_used: list[str] = Field(default_factory=list)
     data_source: str = "JSearch /search-v2"
 
 

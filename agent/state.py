@@ -39,3 +39,5 @@ class AgentState(TypedDict, total=False):
     brief: Optional[dict[str, Any]]
     # Accumulated operational notes (credit usage, exclusions, assumptions)
     run_notes: Annotated[list[str], operator.add]
+    # Saved user preferences applied during intake
+    preferences_used: list[str]

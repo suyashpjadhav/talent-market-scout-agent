@@ -5,6 +5,8 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
+from langgraph.store.base import BaseStore
+from langgraph.store.memory import InMemoryStore
 from langgraph.types import Send
 from pydantic import BaseModel
 
@@ -30,6 +32,10 @@ _ALLOWED_SCHEMA_MODELS = [
 def _default_checkpointer() -> MemorySaver:
     serde = JsonPlusSerializer(allowed_msgpack_modules=_ALLOWED_SCHEMA_MODELS)
     return MemorySaver(serde=serde)
+
+
+# InMemoryStore resets when the process restarts; a persistent store (Postgres/SQLite) is the production fix.
+DEFAULT_STORE = InMemoryStore()
 
 
 def route_after_intake(state: AgentState) -> Literal["clarify", "plan_search"]:
@@ -71,11 +77,23 @@ def route_skill_batches(state: AgentState) -> list[Send] | Literal["analyse"]:
     ]
 
 
-def build_graph(llm: Any = None, checkpointer: Any = None, jsearch_client: Any = None):
+def build_graph(
+    llm: Any = None,
+    checkpointer: Any = None,
+    jsearch_client: Any = None,
+    store: BaseStore | None = None,
+):
     """Build and compile the Talent Market Scout StateGraph."""
     builder = StateGraph(AgentState)
 
-    builder.add_node("intake", lambda state: intake_node(state, llm=llm))
+    def _intake_node(
+        state: AgentState,
+        config: RunnableConfig,
+        store: BaseStore | None = None,
+    ) -> dict[str, Any]:
+        return intake_node(state, config=config, store=store, llm=llm)
+
+    builder.add_node("intake", _intake_node)
     builder.add_node("clarify", clarify_node)
     builder.add_node("plan_search", lambda state: plan_search_node(state, llm=llm))
     builder.add_node("approve_plan", approve_plan_node)
@@ -117,4 +135,7 @@ def build_graph(llm: Any = None, checkpointer: Any = None, jsearch_client: Any =
     builder.add_edge("analyse", "write_brief")
     builder.add_edge("write_brief", END)
 
-    return builder.compile(checkpointer=checkpointer or _default_checkpointer())
+    return builder.compile(
+        checkpointer=checkpointer or _default_checkpointer(),
+        store=store if store is not None else DEFAULT_STORE,
+    )

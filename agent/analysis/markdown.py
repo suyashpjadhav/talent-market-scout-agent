@@ -83,4 +83,9 @@ def render_brief_markdown(brief: MarketBrief | dict[str, Any]) -> str:
         for item in rn.assumptions:
             lines.append(f"  - {item}")
 
+    if rn.preferences_used:
+        lines.append("- **Preferences Used:**")
+        for pref in rn.preferences_used:
+            lines.append(f"  - {pref}")
+
     return "\n".join(lines) + "\n"
