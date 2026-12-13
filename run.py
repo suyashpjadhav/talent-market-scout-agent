@@ -30,6 +30,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         default=False,
         help="Pause after search planning for plan approval/edits",
     )
+    parser.add_argument(
+        "--user",
+        dest="user_id",
+        default="local",
+        help="User ID for saved preferences (default: local)",
+    )
     return parser.parse_args(argv)
 
 
@@ -51,6 +57,7 @@ def main() -> int:
     config: dict[str, Any] = {
         "configurable": {
             "thread_id": thread_id,
+            "user_id": (args.user_id or "local").strip() or "local",
             "require_plan_approval": bool(args.approve_plan),
         },
         "max_concurrency": 2 if provider == "google" else 3,
@@ -70,6 +77,7 @@ def main() -> int:
         "search_errors": [],
         "extracted_skills": [],
         "run_notes": [],
+        "preferences_used": [],
     }
 
     while True:

@@ -10,8 +10,9 @@ from langgraph.types import Command
 from pydantic import BaseModel, Field, field_validator
 
 from agent.analysis.markdown import render_brief_markdown
-from agent.graph import build_graph
+from agent.graph import DEFAULT_STORE, build_graph
 from agent.llm import LLMUnavailableError
+from agent.store import clear_user_prefs, load_user_prefs
 
 load_dotenv()
 
@@ -21,6 +22,7 @@ RunStatus = Literal["running", "waiting", "done", "error"]
 class CreateRunRequest(BaseModel):
     request: str = Field(..., min_length=1, max_length=200)
     require_plan_approval: bool = True
+    user_id: str = "anonymous"
 
     @field_validator("request")
     @classmethod
@@ -29,6 +31,11 @@ class CreateRunRequest(BaseModel):
         if not cleaned or len(cleaned) > 200:
             raise ValueError("request must be 1-200 non-whitespace characters.")
         return cleaned
+
+    @field_validator("user_id")
+    @classmethod
+    def _clean_user_id(cls, v: str) -> str:
+        return (v or "anonymous").strip() or "anonymous"
 
 
 class CreateRunResponse(BaseModel):
@@ -77,6 +84,7 @@ def _initial_state(raw_request: str) -> dict[str, Any]:
         "search_errors": [],
         "extracted_skills": [],
         "run_notes": [],
+        "preferences_used": [],
     }
 
 
@@ -163,7 +171,7 @@ def _validate_resume_value(intr: dict[str, Any], value: Any) -> None:
     raise HTTPException(status_code=422, detail=f"Unsupported interrupt type: {intr_type}")
 
 
-def create_app(llm: Any = None, jsearch_client: Any = None) -> FastAPI:
+def create_app(llm: Any = None, jsearch_client: Any = None, store: Any = None) -> FastAPI:
     app = FastAPI(title="Talent Market Scout API")
     app.add_middleware(
         CORSMiddleware,
@@ -173,15 +181,22 @@ def create_app(llm: Any = None, jsearch_client: Any = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    graph = build_graph(llm=llm, jsearch_client=jsearch_client)
+    active_store = store if store is not None else DEFAULT_STORE
+    graph = build_graph(llm=llm, jsearch_client=jsearch_client, store=active_store)
     runs: dict[str, dict[str, Any]] = {}
     runs_lock = threading.Lock()
 
-    def _run_graph(thread_id: str, payload: Any, require_plan_approval: bool) -> None:
+    def _run_graph(
+        thread_id: str,
+        payload: Any,
+        require_plan_approval: bool,
+        user_id: str,
+    ) -> None:
         provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
         config: dict[str, Any] = {
             "configurable": {
                 "thread_id": thread_id,
+                "user_id": user_id,
                 "require_plan_approval": require_plan_approval,
             },
             "max_concurrency": 2 if provider == "google" else 3,
@@ -250,6 +265,15 @@ def create_app(llm: Any = None, jsearch_client: Any = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/prefs/{user_id}")
+    def get_prefs(user_id: str) -> dict[str, Any]:
+        return {"user_id": user_id, "preferences": load_user_prefs(active_store, user_id)}
+
+    @app.delete("/prefs/{user_id}")
+    def delete_prefs(user_id: str) -> dict[str, Any]:
+        clear_user_prefs(active_store, user_id)
+        return {"user_id": user_id, "preferences": {}}
+
     @app.post("/runs", response_model=CreateRunResponse)
     def create_run(body: CreateRunRequest) -> CreateRunResponse:
         thread_id = str(uuid.uuid4())
@@ -264,11 +288,12 @@ def create_app(llm: Any = None, jsearch_client: Any = None) -> FastAPI:
                 "metrics": None,
                 "error": None,
                 "require_plan_approval": body.require_plan_approval,
+                "user_id": body.user_id,
             }
 
         worker = threading.Thread(
             target=_run_graph,
-            args=(thread_id, _initial_state(body.request), body.require_plan_approval),
+            args=(thread_id, _initial_state(body.request), body.require_plan_approval, body.user_id),
             daemon=True,
         )
         worker.start()
@@ -303,6 +328,7 @@ def create_app(llm: Any = None, jsearch_client: Any = None) -> FastAPI:
                 raise HTTPException(status_code=422, detail="Run is not waiting for input.")
             intr = dict(entry["interrupt"])
             require_plan_approval = bool(entry["require_plan_approval"])
+            user_id = str(entry.get("user_id") or "anonymous")
 
         _validate_resume_value(intr, body.value)
 
@@ -312,7 +338,7 @@ def create_app(llm: Any = None, jsearch_client: Any = None) -> FastAPI:
 
         worker = threading.Thread(
             target=_run_graph,
-            args=(thread_id, Command(resume=body.value), require_plan_approval),
+            args=(thread_id, Command(resume=body.value), require_plan_approval, user_id),
             daemon=True,
         )
         worker.start()
