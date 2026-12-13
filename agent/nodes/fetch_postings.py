@@ -176,6 +176,73 @@ def fetch_postings_node(
         for p in state.get("postings", [])
     ]
     merged = dedupe_and_filter_postings(existing + collected, req.role, variants)
+
+    # Enforce target_postings / budget / variant & cursor exhaustion in code if the model stopped early.
+    if client.pages_remaining > 0 and len(merged) < target_postings:
+        seen_query_cursors: set[tuple[str, str]] = set()
+        seen_queries: set[str] = set()
+        pending_cursors: list[tuple[str, str]] = []
+        for entry in query_log:
+            q_norm = " ".join(str(entry.get("query") or "").strip().lower().split())
+            seen_queries.add(q_norm)
+            seen_query_cursors.add((q_norm, str(entry.get("cursor") or "")))
+            cur = entry.get("next_cursor")
+            if cur and int(entry.get("results") or 0) > 0:
+                if (q_norm, str(cur)) not in seen_query_cursors:
+                    pending_cursors.append((str(entry.get("query") or ""), str(cur)))
+
+        max_extra = max(1, client.pages_remaining + len(variants) + 2)
+        steps = 0
+        while len(merged) < target_postings and client.pages_remaining > 0 and steps < max_extra:
+            steps += 1
+            call_args: Optional[dict[str, Any]] = None
+            if pending_cursors:
+                q_str, cur_str = pending_cursors.pop(0)
+                q_norm = " ".join(q_str.strip().lower().split())
+                if (q_norm, cur_str) in seen_query_cursors:
+                    continue
+                seen_query_cursors.add((q_norm, cur_str))
+                call_args = {
+                    "query": q_str,
+                    "country": country_code,
+                    "date_posted": date_posted,
+                    "num_pages": 1,
+                    "cursor": cur_str,
+                }
+            else:
+                next_q: Optional[str] = None
+                for var in variants:
+                    candidate = f"{var} in {location}".strip()
+                    c_norm = " ".join(candidate.lower().split())
+                    if c_norm not in seen_queries:
+                        seen_queries.add(c_norm)
+                        seen_query_cursors.add((c_norm, ""))
+                        next_q = candidate
+                        break
+                if not next_q:
+                    break
+                call_args = {
+                    "query": next_q,
+                    "country": country_code,
+                    "date_posted": date_posted,
+                    "num_pages": 1,
+                }
+
+            if req.remote is True:
+                call_args["work_from_home"] = True
+
+            before_len = len(query_log)
+            search_tool.invoke(call_args)
+            if len(query_log) > before_len:
+                last_entry = query_log[-1]
+                new_cur = last_entry.get("next_cursor")
+                if new_cur and int(last_entry.get("results") or 0) > 0:
+                    q_norm = " ".join(str(last_entry.get("query") or "").strip().lower().split())
+                    if (q_norm, str(new_cur)) not in seen_query_cursors:
+                        pending_cursors.append((str(last_entry.get("query") or ""), str(new_cur)))
+
+            merged = dedupe_and_filter_postings(existing + collected, req.role, variants)
+
     new_attempts = int(state.get("fetch_attempts", 0)) + 1
 
     run_notes: list[str] = []
