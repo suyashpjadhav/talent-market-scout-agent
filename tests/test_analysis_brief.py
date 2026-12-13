@@ -1,0 +1,317 @@
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+from pydantic import ValidationError
+
+from agent.analysis.markdown import render_brief_markdown
+from agent.analysis.numbers import (
+    DAYS_PER_YEAR,
+    HOURS_PER_YEAR,
+    MONTHS_PER_YEAR,
+    WEEKS_PER_YEAR,
+    compute_numbers,
+    compute_outlook_label,
+    confidence_for_count,
+)
+from agent.analysis.skills import canonicalize_skill, merge_skills
+from agent.graph import build_graph
+from agent.llm import invoke_structured
+from agent.nodes.write_brief import write_brief_node
+from agent.prompts import WRITE_BRIEF_PROMPT
+from agent.schemas import (
+    HiringOutlook,
+    HiringRequest,
+    Insight,
+    IntakeResult,
+    MarketBrief,
+    Posting,
+    PostingSkills,
+    Recommendations,
+    RunNotes,
+    SearchPlan,
+    SkillBatchResult,
+)
+from agent.tools.jsearch import JSearchClient, normalize_posting, redact
+
+
+def test_salary_normalisation_and_edge_cases():
+    now = datetime(2026, 12, 13, tzinfo=timezone.utc)
+    postings = [
+        # Hourly: 50 * 2080 = 104,000
+        Posting(id="p1", title="Data Analyst", employer="A", salary_min=40, salary_max=60, salary_period="HOUR", salary_currency="USD", posted_at=now.isoformat()),
+        # Daily: 400 * 260 = 104,000
+        Posting(id="p2", title="Data Analyst", employer="B", salary_min=400, salary_period="DAY", salary_currency="USD", posted_at=now.isoformat()),
+        # Weekly: 2000 * 52 = 104,000
+        Posting(id="p3", title="Data Analyst", employer="C", salary_max=2000, salary_period="WEEK", salary_currency="USD", posted_at=now.isoformat()),
+        # Monthly: 10000 * 12 = 120,000
+        Posting(id="p4", title="Data Analyst", employer="D", salary_min=10000, salary_period="MONTH", salary_currency="USD", posted_at=now.isoformat()),
+        # Annual: 140,000
+        Posting(id="p5", title="Data Analyst", employer="E", salary_min=130000, salary_max=150000, salary_period="YEAR", salary_currency="USD", posted_at=(now - timedelta(days=15)).isoformat()),
+        # Other currency excluded
+        Posting(id="p6", title="Data Analyst", employer="F", salary_min=800000, salary_period="YEAR", salary_currency="INR", posted_at=(now - timedelta(days=45)).isoformat()),
+        # No salary
+        Posting(id="p7", title="Data Analyst", employer="G", posted_at=now.isoformat()),
+    ]
+
+    assert HOURS_PER_YEAR == 2080
+    assert DAYS_PER_YEAR == 260
+    assert WEEKS_PER_YEAR == 52
+    assert MONTHS_PER_YEAR == 12
+
+    res = compute_numbers(postings, target_currency="USD", now=now)
+    comp = res["compensation"]
+    assert comp["postings_with_pay"] == 5
+    assert comp["excluded_other_currency"] == 1
+    assert comp["median"] == 104000.0
+    assert comp["p25"] == 104000.0
+    assert comp["p75"] == 120000.0
+    assert comp["confidence"] == "Low"
+    assert round(comp["disclosure_rate"], 4) == round(5 / 7, 4)
+
+    # 0 salaries and 1 salary
+    res_zero = compute_numbers([Posting(id="z1", title="DA")], target_currency="INR", now=now)
+    assert res_zero["compensation"]["median"] is None
+    assert res_zero["compensation"]["p25"] is None
+
+    res_one = compute_numbers([Posting(id="s1", title="DA", salary_min=1200000, salary_period="YEAR", salary_currency="INR")], target_currency="INR", now=now)
+    assert res_one["compensation"]["median"] == 1200000.0
+    assert res_one["compensation"]["p25"] == 1200000.0
+    assert res_one["compensation"]["p75"] == 1200000.0
+
+
+def test_skill_canonicalisation_and_dedupe():
+    assert canonicalize_skill("Postgres") == "postgresql"
+    assert canonicalize_skill("PostgreSQL.") == "postgresql"
+    assert canonicalize_skill("JS") == "javascript"
+    assert canonicalize_skill("MS Excel") == "excel"
+    assert canonicalize_skill("ML") == "machine learning"
+
+    extracted = [
+        {"posting_id": "p1", "skills": ["Postgres", "PostgreSQL", "SQL", "MS Excel"]},
+        {"posting_id": "p2", "skills": ["postgresql", "Python", "ML"]},
+        {"posting_id": "p3", "skills": ["Postgres", "Python"]},
+        {"posting_id": "p4", "skills": ["PostgreSQL", "PowerBI"]},
+    ]
+    merged = merge_skills(extracted, total_postings=4)
+    by_name = {s["skill"]: s for s in merged["top_skills"]}
+    assert by_name["postgresql"]["count"] == 4
+    assert len(by_name["postgresql"]["sample_posting_ids"]) == 3
+    assert by_name["python"]["count"] == 2
+    assert by_name["excel"]["count"] == 1
+    assert by_name["power bi"]["count"] == 1
+
+
+def test_confidence_and_outlook_functions():
+    assert confidence_for_count(30) == "High"
+    assert confidence_for_count(29) == "Medium"
+    assert confidence_for_count(10) == "Medium"
+    assert confidence_for_count(9) == "Low"
+
+    assert compute_outlook_label(relevant_count=40, distinct_employers=15, recency_30d_share=0.8, disclosure_rate=0.5)[0] == "Favourable"
+    assert compute_outlook_label(relevant_count=18, distinct_employers=8, recency_30d_share=0.5, disclosure_rate=0.2)[0] == "Competitive"
+    assert compute_outlook_label(relevant_count=3, distinct_employers=2, recency_30d_share=0.3, disclosure_rate=0.0)[0] == "Hard to fill"
+
+
+def test_synthetic_250_postings_send_batching_path():
+    batch_calls = {"n": 0}
+
+    class FakeBatchLLM:
+        def with_structured_output(self, schema: Any, **_kwargs: Any):
+            if schema is IntakeResult:
+                return RunnableLambda(
+                    lambda _pv: IntakeResult(
+                        request=HiringRequest(role="Data Analyst", location="Bangalore", country_code="in"),
+                        is_clear=True,
+                        questions=[],
+                    )
+                )
+            if schema is SearchPlan:
+                return RunnableLambda(
+                    lambda _pv: SearchPlan(
+                        title_variants=["Data Analyst"],
+                        location="Bangalore",
+                        country_code="in",
+                        date_posted="month",
+                        target_postings=50,
+                        max_pages=1,
+                    )
+                )
+            if schema is SkillBatchResult:
+                def _extract(pv):
+                    batch_calls["n"] += 1
+                    raw = pv.to_string()
+                    # Parse batch_json from prompt text
+                    marker = "Postings batch (JSON):\n"
+                    batch_items = json.loads(raw.split(marker, 1)[1])
+                    return SkillBatchResult(
+                        items=[PostingSkills(posting_id=item["posting_id"], skills=["SQL", "Python"]) for item in batch_items]
+                    )
+                return RunnableLambda(_extract)
+            if schema is MarketBrief:
+                return RunnableLambda(
+                    lambda _pv: MarketBrief(
+                        summary="250 postings analysed.",
+                        insights=[
+                            Insight(text="High demand.", dimension="demand", confidence="High", posting_count=250),
+                            Insight(text="No pay.", dimension="pay", confidence="Low", posting_count=0),
+                            Insight(text="SQL and Python top skills.", dimension="skills", confidence="High", posting_count=250),
+                        ],
+                        recommendations=Recommendations(job_title="Data Analyst", top_skills=["sql", "python"]),
+                        hiring_outlook=HiringOutlook(label="Favourable", reason="Strong hiring volume."),
+                        run_notes=RunNotes(postings_analysed=250, fetch_attempts=1),
+                    )
+                )
+            raise AssertionError(f"Unexpected schema {schema}")
+
+        def bind_tools(self, _tools: Any):
+            return RunnableLambda(lambda _msgs: AIMessage(content="done", tool_calls=[]))
+
+    synthetic_postings = [
+        Posting(id=f"syn-{i}", title="Data Analyst", employer=f"Company {i}").model_dump()
+        for i in range(250)
+    ]
+
+    graph = build_graph(
+        llm=FakeBatchLLM(),
+        jsearch_client=JSearchClient(max_pages=0, offline=True),
+    )
+    result = graph.invoke(
+        {
+            "raw_request": "Data Analyst, Bangalore",
+            "clarification_round": 0,
+            "qa_log": [],
+            "assumptions": [],
+            "postings": synthetic_postings,
+            "fetch_attempts": 0,
+            "pages_used": 0,
+            "extracted_skills": [],
+            "run_notes": [],
+        },
+        config={"configurable": {"thread_id": "syn-250"}, "max_concurrency": 3},
+    )
+
+    # 250 / 20 = 13 batches via Send
+    assert batch_calls["n"] == 13
+    assert len(result["extracted_skills"]) == 250
+    assert result["brief"]["run_notes"]["postings_analysed"] == 250
+    assert result["brief"]["insights"][0]["confidence"] == "High"
+
+
+def test_low_data_brief_overwrites_numbers_and_renders_markdown():
+    postings = [
+        Posting(id="l1", title="Niche Analyst", employer="Firm A").model_dump(),
+        Posting(id="l2", title="Niche Analyst", employer="Firm B").model_dump(),
+        Posting(id="l3", title="Niche Analyst", employer="Firm A").model_dump(),
+    ]
+    numbers = compute_numbers(postings, target_currency="INR")
+    skills = merge_skills([{"posting_id": "l1", "skills": ["SQL"]}], total_postings=3)
+    analysis = {**numbers, "skills": skills}
+
+    class HallucinatingBriefLLM:
+        def with_structured_output(self, _schema: Any, **_kwargs: Any):
+            # Intentionally wrong counts, confidence, label, and salary band
+            return RunnableLambda(
+                lambda _pv: MarketBrief(
+                    summary="Low-data market with 3 postings and no disclosed salaries.",
+                    insights=[
+                        Insight(text="Only 3 postings found.", dimension="demand", confidence="High", posting_count=999),
+                        Insight(text="No salary data was disclosed.", dimension="pay", confidence="High", posting_count=50),
+                        Insight(text="SQL appeared in 1 posting.", dimension="skills", confidence="High", posting_count=100),
+                    ],
+                    recommendations=Recommendations(job_title="Wrong Title", top_skills=["fake"]),
+                    hiring_outlook=HiringOutlook(label="Favourable", reason="Only 3 postings found across 2 employers."),
+                    run_notes=RunNotes(postings_analysed=999, fetch_attempts=99),
+                )
+            )
+
+    state = {
+        "request": HiringRequest(role="Niche Analyst", location="Pune", country_code="in", currency="INR"),
+        "analysis": analysis,
+        "qa_log": [],
+        "assumptions": ["only 3 relevant postings found"],
+        "run_notes": ["Query 'niche analyst in pune' -> 3 postings"],
+        "fetch_attempts": 3,
+    }
+    out = write_brief_node(state, llm=HallucinatingBriefLLM())
+    brief = out["brief"]
+
+    assert brief["recommendations"]["job_title"] == "Niche Analyst"
+    assert brief["recommendations"]["salary_band"] is None
+    assert brief["recommendations"]["top_skills"] == ["sql"]
+    assert brief["hiring_outlook"]["label"] == "Hard to fill"
+    assert brief["insights"][0]["confidence"] == "Low"
+    assert brief["insights"][0]["posting_count"] == 3
+    assert brief["insights"][1]["posting_count"] == 0
+    assert brief["run_notes"]["postings_analysed"] == 3
+
+    md = render_brief_markdown(brief)
+    assert "Hard to fill" in md
+    assert "Not available (no pay data disclosed)" in md
+    assert "Postings Analysed:** 3" in md
+
+
+def test_malformed_output_retries_then_falls_back(monkeypatch):
+    monkeypatch.setenv("LLM_CACHE", "false")
+    calls = {"primary": 0, "fallback": 0}
+
+    class FakeModel:
+        def __init__(self, fn):
+            self._fn = fn
+
+        def with_structured_output(self, _schema, **_kwargs):
+            return RunnableLambda(self._fn)
+
+    def bad_primary(_pv):
+        calls["primary"] += 1
+        # Trigger ValidationError
+        MarketBrief.model_validate({"summary": 123})
+
+    def good_fallback(_pv):
+        calls["fallback"] += 1
+        return MarketBrief(
+            summary="Fallback summary.",
+            insights=[],
+            recommendations=Recommendations(job_title="Data Analyst", top_skills=[]),
+            hiring_outlook=HiringOutlook(label="Competitive", reason="Fallback reason."),
+            run_notes=RunNotes(postings_analysed=0, fetch_attempts=1),
+        )
+
+    res = invoke_structured(
+        WRITE_BRIEF_PROMPT,
+        {
+            "outlook_label": "Competitive",
+            "job_title": "Data Analyst",
+            "request_json": "{}",
+            "analysis_json": "{}",
+            "run_notes_json": "{}",
+        },
+        MarketBrief,
+        llm=FakeModel(bad_primary),
+        fallback_llm=FakeModel(good_fallback),
+        retry_backoff=0.0,
+    )
+    assert calls["primary"] == 2
+    assert calls["fallback"] == 1
+    assert res.summary == "Fallback summary."
+
+
+def test_redact_masks_emails_and_phones_preserves_salaries_and_dates():
+    sample = (
+        "Posted on 2026-12-08. Salary: 1,200,000 - 1,800,000 INR/year. "
+        "Contact hr@company.com or +91 98765 43210 / (415) 555-0199."
+    )
+    cleaned = redact(sample)
+    assert "hr@company.com" not in cleaned
+    assert "[EMAIL_REDACTED]" in cleaned
+    assert "98765 43210" not in cleaned
+    assert "555-0199" not in cleaned
+    assert "[PHONE_REDACTED]" in cleaned
+    assert "2026-12-08" in cleaned
+    assert "1,200,000" in cleaned
+
+    posting = normalize_posting({"job_id": "r1", "job_title": "Data Analyst", "job_description": sample})
+    assert "hr@company.com" not in posting.description
+    assert "[EMAIL_REDACTED]" in posting.description

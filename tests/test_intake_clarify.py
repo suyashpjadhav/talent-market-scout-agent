@@ -7,7 +7,17 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
 from agent.graph import build_graph, route_after_intake
-from agent.schemas import HiringRequest, IntakeResult, SearchPlan
+from agent.schemas import (
+    HiringOutlook,
+    HiringRequest,
+    Insight,
+    IntakeResult,
+    MarketBrief,
+    Recommendations,
+    RunNotes,
+    SearchPlan,
+    SkillBatchResult,
+)
 from agent.tools.jsearch import JSearchClient
 
 
@@ -29,6 +39,22 @@ class FakeStructuredLLM:
                     max_pages=1,
                 )
             return RunnableLambda(_plan)
+        if schema is SkillBatchResult:
+            return RunnableLambda(lambda _pv: SkillBatchResult(items=[]))
+        if schema is MarketBrief:
+            def _brief(_pv):
+                return MarketBrief(
+                    summary="Test summary.",
+                    insights=[
+                        Insight(text="Demand", dimension="demand", confidence="Low", posting_count=0),
+                        Insight(text="Pay", dimension="pay", confidence="Low", posting_count=0),
+                        Insight(text="Skills", dimension="skills", confidence="Low", posting_count=0),
+                    ],
+                    recommendations=Recommendations(job_title="Data Analyst", top_skills=[]),
+                    hiring_outlook=HiringOutlook(label="Hard to fill", reason="Few postings."),
+                    run_notes=RunNotes(postings_analysed=0, fetch_attempts=1),
+                )
+            return RunnableLambda(_brief)
         return RunnableLambda(self._responder)
 
     def bind_tools(self, _tools: Any):

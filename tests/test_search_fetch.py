@@ -74,8 +74,8 @@ def test_route_after_fetch():
 
     assert route_after_fetch({"postings": few, "fetch_attempts": 1}) == "broaden"
     assert route_after_fetch({"postings": few, "fetch_attempts": 2}) == "broaden"
-    assert route_after_fetch({"postings": few, "fetch_attempts": 3}) == "analyse"
-    assert route_after_fetch({"postings": enough, "fetch_attempts": 1}) == "analyse"
+    assert route_after_fetch({"postings": few, "fetch_attempts": 3}) == "fan_out_skills"
+    assert route_after_fetch({"postings": enough, "fetch_attempts": 1}) == "fan_out_skills"
 
 
 def test_broaden_changes_and_assumptions():
