@@ -59,6 +59,7 @@ type MarketBrief = {
     outlook_score?: Record<string, number> | null;
     queries_run: string[];
     assumptions: string[];
+    preferences_used?: string[];
     data_source: string;
   };
 };
@@ -152,6 +153,54 @@ export default function HomePage() {
   const [planMaxPages, setPlanMaxPages] = useState(8);
 
   const [notesOpen, setNotesOpen] = useState(false);
+  const [userId, setUserId] = useState<string>("anonymous");
+  const [savedPrefs, setSavedPrefs] = useState<Record<string, unknown>>({});
+
+  // Initialize persistent random user_id in localStorage
+  useEffect(() => {
+    let id = "anonymous";
+    try {
+      const existing = window.localStorage.getItem("tms_user_id");
+      if (existing && existing.trim()) {
+        id = existing.trim();
+      } else {
+        id =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `user-${Math.random().toString(36).slice(2, 10)}`;
+        window.localStorage.setItem("tms_user_id", id);
+      }
+    } catch {
+      id = `user-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    setUserId(id);
+  }, []);
+
+  // Load saved preferences when on the start screen
+  useEffect(() => {
+    if (!userId || userId === "anonymous" || runState !== null) return;
+    let cancelled = false;
+    fetch(`${API_BASE}/prefs/${encodeURIComponent(userId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && data.preferences) {
+          setSavedPrefs(data.preferences);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, runState]);
+
+  async function clearSavedPrefs() {
+    try {
+      await fetch(`${API_BASE}/prefs/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      setSavedPrefs({});
+    } catch {
+      // Ignore network errors on clear
+    }
+  }
 
   // Sync interrupt form state when entering a waiting state
   useEffect(() => {
@@ -226,7 +275,11 @@ export default function HomePage() {
       const res = await fetch(`${API_BASE}/runs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: trimmed, require_plan_approval: true }),
+        body: JSON.stringify({
+          request: trimmed,
+          require_plan_approval: true,
+          user_id: userId,
+        }),
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -386,6 +439,27 @@ export default function HomePage() {
             </button>
           </form>
           {formError && <p className={styles.inlineError}>{formError}</p>}
+          {Object.keys(savedPrefs).length > 0 && (
+            <div className={styles.prefsLine}>
+              <span>
+                Saved preferences:{" "}
+                {[
+                  savedPrefs.seniority ? `${String(savedPrefs.seniority)} seniority` : null,
+                  savedPrefs.remote !== undefined
+                    ? savedPrefs.remote
+                      ? "remote roles"
+                      : "onsite roles"
+                    : null,
+                  savedPrefs.currency ? `${String(savedPrefs.currency)} currency` : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+              <button type="button" className={styles.clearLink} onClick={clearSavedPrefs}>
+                Clear
+              </button>
+            </div>
+          )}
           <div className={styles.hints}>
             <span>Try an example:</span>
             {EXAMPLE_REQUESTS.map((example) => (
@@ -713,6 +787,16 @@ export default function HomePage() {
                     <div className={styles.notesSubheading}>Assumptions</div>
                     <ul className={styles.notesList}>
                       {brief.run_notes.assumptions.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {brief.run_notes.preferences_used && brief.run_notes.preferences_used.length > 0 && (
+                  <div>
+                    <div className={styles.notesSubheading}>Preferences Used</div>
+                    <ul className={styles.notesList}>
+                      {brief.run_notes.preferences_used.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
                     </ul>
