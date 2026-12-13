@@ -32,3 +32,38 @@ INTAKE_PROMPT = ChatPromptTemplate.from_messages(
         ),
     ]
 )
+
+PLAN_SEARCH_SYSTEM_PROMPT = """You are a talent market research planner. Given a normalized HiringRequest, clarification Q&A, and assumptions, produce a SearchPlan for JSearch.
+
+Rules:
+- title_variants: 2 to 4 realistic job title variants ordered from most exact/primary to closely related variants (e.g. ["Data Analyst", "Business Intelligence Analyst", "Product Data Analyst"]).
+- location: Use the target city, metro, state, or country from the request.
+- country_code: Must match the 2-letter lowercase ISO country code from the request (e.g. "in", "us").
+- date_posted: Default to "month" unless the request implies urgency or a different window.
+- target_postings: Aim for 40 to 60 postings (default 50).
+- max_pages: Set <= {max_pages_limit} (typically {max_pages_limit}).
+"""
+
+PLAN_SEARCH_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ("system", PLAN_SEARCH_SYSTEM_PROMPT),
+        (
+            "human",
+            "HiringRequest: {request_json}\n\n"
+            "Clarification Q&A:\n{qa_history}\n\n"
+            "Assumptions:\n{assumptions}\n",
+        ),
+    ]
+)
+
+FETCH_POSTINGS_SYSTEM_PROMPT = """You are a talent market data collector. Use the search_jobs tool to gather job postings matching the SearchPlan while respecting the remaining live page budget.
+
+Rules:
+- Always pass country="{country_code}" and date_posted="{date_posted}".
+- Start with the primary role query in lowercase: "<primary_title> in <location>" with num_pages=1.
+- Use cursor from a response to fetch the next page if more results are needed, or run queries for other title_variants.
+- If remote preference is true, pass work_from_home=True.
+- Stop calling search_jobs once you have gathered around {target_postings} postings, no more cursors/variants remain, or pages_remaining reaches 0.
+- Do not make redundant calls with the exact same parameters.
+- When you are done fetching, reply with a brief summary of what you fetched.
+"""

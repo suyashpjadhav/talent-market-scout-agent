@@ -66,7 +66,7 @@ def get_model_names() -> tuple[str, str]:
     return primary, fallback
 
 
-def get_llm(cheap: bool = False) -> Any:
+def get_llm(cheap: bool = False, for_tools: bool = False) -> Any:
     """Build a chat model client from environment variables."""
     provider = _get_provider()
     primary_name, fallback_name = get_model_names()
@@ -86,7 +86,7 @@ def get_llm(cheap: bool = False) -> Any:
             "max_retries": 0,
         }
         if _is_reasoning_model(model_name):
-            kwargs["reasoning_effort"] = "low"
+            kwargs["reasoning_effort"] = "none" if for_tools else "low"
         return ChatOpenAI(**kwargs)
 
     api_key = os.getenv("GOOGLE_API_KEY", "").strip()
