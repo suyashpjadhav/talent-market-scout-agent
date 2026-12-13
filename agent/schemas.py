@@ -121,10 +121,13 @@ class HiringOutlook(BaseModel):
 
 
 class RunNotes(BaseModel):
+    location: str = ""
     questions_asked: list[str] = Field(default_factory=list)
     answers: list[str] = Field(default_factory=list)
     postings_analysed: int
     fetch_attempts: int
+    page_budget: int = 8
+    pages_used: int = 0
     queries_run: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     data_source: str = "JSearch /search-v2"
