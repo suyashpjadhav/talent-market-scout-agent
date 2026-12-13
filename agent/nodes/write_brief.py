@@ -10,6 +10,7 @@ from agent.schemas import (
     HiringRequest,
     Insight,
     MarketBrief,
+    OutlookScoreBreakdown,
     Recommendations,
     RunNotes,
     SalaryBand,
@@ -144,6 +145,7 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
         fetch_attempts=fetch_attempts,
         page_budget=page_budget,
         pages_used=pages_used,
+        outlook_score=OutlookScoreBreakdown.model_validate(outlook.get("breakdown") or {}),
         queries_run=run_notes_raw,
         assumptions=assumptions,
         data_source="JSearch /search-v2",
@@ -198,6 +200,12 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
         for s in (skills.get("top_skills") or [])[:8]
     ]
 
+    reason = draft.hiring_outlook.reason.strip()
+    label_prefix = re.compile(rf"^{re.escape(outlook['label'])}\s*[-—:]*\s*", re.IGNORECASE)
+    reason = label_prefix.sub("", reason).strip()
+    if reason:
+        reason = reason[0].upper() + reason[1:]
+
     final_brief = MarketBrief(
         summary=draft.summary,
         insights=_build_computed_insights(draft.insights, analysis, page_budget),
@@ -208,7 +216,7 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
         ),
         hiring_outlook=HiringOutlook(
             label=outlook["label"],
-            reason=draft.hiring_outlook.reason,
+            reason=reason,
         ),
         run_notes=run_notes,
     )

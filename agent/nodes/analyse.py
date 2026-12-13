@@ -15,7 +15,13 @@ def analyse_node(state: AgentState) -> dict[str, Any]:
 
     target_currency = (req.currency or "USD").upper()
     pages_fetched = max(1, len(state.get("run_notes", [])))
-    numbers = compute_numbers(postings, target_currency=target_currency, pages_fetched=pages_fetched)
+    fetch_attempts = int(state.get("fetch_attempts", 1))
+    numbers = compute_numbers(
+        postings,
+        target_currency=target_currency,
+        pages_fetched=pages_fetched,
+        fetch_attempts=fetch_attempts,
+    )
     skills = merge_skills(extracted_skills, len(postings))
 
     analysis = {

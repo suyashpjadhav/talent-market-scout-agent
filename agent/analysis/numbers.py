@@ -97,16 +97,17 @@ def compute_outlook_label(
     recency_7d_share: float = 0.0,
     seniority_ask_share: float = 0.0,
     above_median_pay_signal: bool = False,
-) -> tuple[Literal["Favourable", "Competitive", "Hard to fill"], int]:
+    fetch_attempts: int = 1,
+) -> tuple[Literal["Favourable", "Competitive", "Hard to fill"], int, dict[str, int]]:
     """Compute hiring outlook label from a 0-100 hiring-pressure score (demand signals only).
 
-    Higher hiring pressure means more employers competing for the same talent profile,
-    urgent/recent openings, and senior experience asks:
-      - Volume per page fetched (0-25): min(25, round((relevant_count / max(1, pages_fetched)) * 2.5))
-      - Employer competition (0-30): min(30, round(distinct_employers * 1.5))
-      - Recency / urgency share (0-25): round(recency_30d_share * 15 + recency_7d_share * 10)
-      - Seniority / experience asks (0-15): round(seniority_ask_share * 15)
-      - Above-median / premium pay spread (0-5): 5 if p75 >= 1.25 * median else 0
+    Components (0-100):
+      - volume_per_page (0-15): min(15, round((relevant_count / max(1, pages_fetched)) * 1.5))
+      - employer_spread (0-10): min(10, round(distinct_employers * 0.35))
+      - recency_urgency (0-20): round(recency_30d_share * 10 + recency_7d_share * 10)
+      - seniority_asks (0-30): round(seniority_ask_share * 30)
+      - pay_premium (0-15): 15 if p75 >= 1.25 * median else 0
+      - thin_supply_after_broaden (0-35): 35 if fetch_attempts >= 2 and relevant_count < 15 else 0
 
     Thresholds (0-100):
       - < 35  -> "Favourable" (low hiring pressure)
@@ -114,21 +115,32 @@ def compute_outlook_label(
       - >= 70 -> "Hard to fill" (high hiring pressure)
     """
     per_page = relevant_count / max(1, pages_fetched)
-    volume_pts = min(25, round(per_page * 2.5))
-    employer_pts = min(30, round(max(0, distinct_employers) * 1.5))
+    volume_pts = min(15, round(per_page * 1.5))
+    employer_pts = min(10, round(max(0, distinct_employers) * 0.35))
     recency_pts = round(
-        max(0.0, min(1.0, recency_30d_share)) * 15
+        max(0.0, min(1.0, recency_30d_share)) * 10
         + max(0.0, min(1.0, recency_7d_share)) * 10
     )
-    seniority_pts = round(max(0.0, min(1.0, seniority_ask_share)) * 15)
-    pay_pts = 5 if above_median_pay_signal else 0
-    score = volume_pts + employer_pts + recency_pts + seniority_pts + pay_pts
+    seniority_pts = round(max(0.0, min(1.0, seniority_ask_share)) * 30)
+    pay_pts = 15 if above_median_pay_signal else 0
+    thin_supply_pts = 35 if (fetch_attempts >= 2 and relevant_count < 15) else 0
+
+    score = min(100, volume_pts + employer_pts + recency_pts + seniority_pts + pay_pts + thin_supply_pts)
+    breakdown = {
+        "volume_per_page": volume_pts,
+        "employer_spread": employer_pts,
+        "recency_urgency": recency_pts,
+        "seniority_asks": seniority_pts,
+        "pay_premium": pay_pts,
+        "thin_supply_after_broaden": thin_supply_pts,
+        "total": score,
+    }
 
     if score < 35:
-        return "Favourable", score
+        return "Favourable", score, breakdown
     if score < 70:
-        return "Competitive", score
-    return "Hard to fill", score
+        return "Competitive", score, breakdown
+    return "Hard to fill", score, breakdown
 
 
 def compute_numbers(
@@ -136,6 +148,7 @@ def compute_numbers(
     *,
     target_currency: str,
     pages_fetched: int = 1,
+    fetch_attempts: int = 1,
     now: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """Compute demand, recency, top employers, annual compensation, and outlook in pure Python."""
@@ -215,7 +228,7 @@ def compute_numbers(
     )
     distinct_employers = len(employer_counts)
 
-    outlook_label, outlook_score = compute_outlook_label(
+    outlook_label, outlook_score, outlook_breakdown = compute_outlook_label(
         relevant_count=total,
         pages_fetched=pages_fetched,
         distinct_employers=distinct_employers,
@@ -223,6 +236,7 @@ def compute_numbers(
         recency_7d_share=recency_7d_share,
         seniority_ask_share=seniority_ask_share,
         above_median_pay_signal=above_median_pay,
+        fetch_attempts=fetch_attempts,
     )
 
     return {
@@ -259,5 +273,6 @@ def compute_numbers(
         "outlook": {
             "label": outlook_label,
             "score": outlook_score,
+            "breakdown": outlook_breakdown,
         },
     }

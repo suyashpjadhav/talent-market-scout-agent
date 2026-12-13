@@ -1,4 +1,4 @@
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -120,6 +120,16 @@ class HiringOutlook(BaseModel):
     reason: str
 
 
+class OutlookScoreBreakdown(BaseModel):
+    volume_per_page: int = 0
+    employer_spread: int = 0
+    recency_urgency: int = 0
+    seniority_asks: int = 0
+    pay_premium: int = 0
+    thin_supply_after_broaden: int = 0
+    total: int = 0
+
+
 class RunNotes(BaseModel):
     location: str = ""
     questions_asked: list[str] = Field(default_factory=list)
@@ -128,6 +138,7 @@ class RunNotes(BaseModel):
     fetch_attempts: int
     page_budget: int = 8
     pages_used: int = 0
+    outlook_score: Optional[OutlookScoreBreakdown] = None
     queries_run: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     data_source: str = "JSearch /search-v2"

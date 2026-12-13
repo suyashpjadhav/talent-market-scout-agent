@@ -60,6 +60,10 @@ def render_brief_markdown(brief: MarketBrief | dict[str, Any]) -> str:
             f"- **Data Source:** {rn.data_source}",
         ]
     )
+    if rn.outlook_score is not None:
+        bd = rn.outlook_score.model_dump()
+        parts = ", ".join(f"{k}={v}" for k, v in bd.items())
+        lines.append(f"- **Outlook Score Breakdown:** {parts}")
 
     if rn.questions_asked:
         lines.append("- **Clarifying Q&A:**")
