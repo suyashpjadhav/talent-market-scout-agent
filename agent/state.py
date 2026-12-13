@@ -25,6 +25,8 @@ class AgentState(TypedDict, total=False):
     postings: list[dict[str, Any]]
     # Number of fetch/broaden cycles executed (max 2 retries)
     fetch_attempts: int
+    # Live JSearch pages consumed in this run (for MAX_PAGES_PER_RUN budget)
+    pages_used: int
     # Computed market analysis (demand, compensation, skills)
     analysis: Optional[dict[str, Any]]
     # Final structured talent market brief

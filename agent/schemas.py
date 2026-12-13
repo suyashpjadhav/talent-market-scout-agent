@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -34,3 +34,52 @@ class IntakeResult(BaseModel):
         max_length=3,
         description="Up to 3 targeted, specific clarifying questions when is_clear is False; empty when True.",
     )
+
+
+class SearchPlan(BaseModel):
+    title_variants: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=6,
+        description="2 to 4 realistic job title variants to search, starting with the primary role.",
+    )
+    location: str = Field(..., description="Target city, metro, state, or country for the search.")
+    country_code: str = Field(
+        ...,
+        description="Lowercase 2-letter ISO 3166-1 alpha-2 country code, e.g. 'in', 'us'.",
+    )
+    date_posted: Literal["all", "today", "3days", "week", "month"] = Field(
+        default="month",
+        description="Recency filter for JSearch: 'month' by default, or 'all' when broadened.",
+    )
+    target_postings: int = Field(
+        default=50,
+        ge=10,
+        le=200,
+        description="Target number of postings to collect (typically 40-60).",
+    )
+    max_pages: int = Field(
+        default=8,
+        ge=1,
+        le=20,
+        description="Maximum JSearch pages to consume for this search plan.",
+    )
+
+
+class Posting(BaseModel):
+    id: str
+    title: str
+    employer: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
+    posted_at: Optional[str] = None
+    salary_min: Optional[float] = None
+    salary_max: Optional[float] = None
+    salary_period: Optional[str] = None
+    salary_currency: Optional[str] = None
+    is_remote: Optional[bool] = None
+    description: str = ""
+    qualifications: list[str] = Field(default_factory=list)
+    publisher: Optional[str] = None
+    apply_url: Optional[str] = None
