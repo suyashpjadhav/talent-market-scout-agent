@@ -92,7 +92,25 @@ DISPLAY_NAMES: dict[str, str] = {
     "dax": "DAX",
     "vba": "VBA",
     "jira": "Jira",
-    "git": "Git",
+    "cac": "CAC",
+    "kpi": "KPI",
+    "kpis": "KPIs",
+    "roi": "ROI",
+    "crm": "CRM",
+    "saas": "SaaS",
+    "b2b": "B2B",
+    "b2c": "B2C",
+    "mis": "MIS",
+    "ui": "UI",
+    "ux": "UX",
+    "qa": "QA",
+    "ci/cd": "CI/CD",
+    "html": "HTML",
+    "http": "HTTP",
+    "json": "JSON",
+    "rest": "REST",
+    "olap": "OLAP",
+    "oltp": "OLTP",
 }
 
 
@@ -103,6 +121,8 @@ def display_skill_name(canon: str) -> str:
         return ""
     if key in DISPLAY_NAMES:
         return DISPLAY_NAMES[key]
+    if key.isalpha() and (2 <= len(key) <= 3 or (len(key) == 4 and not any(v in key for v in "aeiou"))):
+        return key.upper()
     return key.title()
 
 _PUNCT_EDGE_RE = re.compile(r"^[\s.,;:!?()\[\]{}\"']+|[\s.,;:!?()\[\]{}\"']+$")
