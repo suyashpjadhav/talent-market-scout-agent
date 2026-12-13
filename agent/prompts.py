@@ -94,11 +94,12 @@ Rules:
   - NEVER use internal field names or snake_case identifiers (such as postings_with_pay, disclosure_rate, relevant_count, within_7d, p25, p75).
   - NEVER use raw decimal fractions like 0.2059 or 0.0. Always express shares as counts and rounded whole percentages, e.g. "SQL appears in 18 of 34 postings (53%)".
 - Make the sample nature explicit: both the summary and the demand insight MUST refer to "a sample of {postings_count} postings fetched (page budget {page_budget})" rather than total market size.
-- summary: 2 to 3 crisp sentences summarizing sample demand, pay disclosure/range, and top skills.
+- Use "posted within the last 7 days" and "posted within the last 30 days" (NEVER say "fetched within the last 7 days").
+- summary: 2 to 3 crisp sentences summarizing sample demand, pay disclosure/range, top skills, and aligning with the "{outlook_label}" hiring outlook (never contradict the outlook label).
 - insights: provide 3 insights covering dimensions "demand", "pay", and "skills" in that order.
   - For "pay" when postings_with_pay is 0, write: "None of the {postings_count} postings disclosed a salary, so no pay band can be given."
   - When sample size is under 10, state clearly that the sample is small.
-- hiring_outlook: set label to "{outlook_label}" and write a one-line reason consistent with that hiring-pressure label, explicitly noting that it is based on demand signals (such as employer competition, posting recency, and seniority asks) because talent-supply data is not available.
+- hiring_outlook: set label to "{outlook_label}" and write a one-line reason consistent with that hiring-pressure label. Do NOT repeat the label name at the start of the reason (start directly with the explanation, e.g. "Based on demand signals..."). Explicitly note that it is based on demand signals (such as employer competition, posting recency, and seniority asks) because talent-supply data is not available.
 - recommendations: set job_title to "{job_title}", salary_band to the computed band (or null if no pay data), and top_skills to the top computed skills.
 - run_notes: preserve the provided run_notes fields.
 """
