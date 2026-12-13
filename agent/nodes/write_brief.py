@@ -149,6 +149,49 @@ def _summarize_search_failure(search_errors: list[str]) -> str:
     return "job search service returned no responses"
 
 
+def _fallback_outlook_reason(label: str, demand: dict[str, Any]) -> str:
+    relevant = int(demand.get("relevant_count", 0))
+    employers = int(demand.get("distinct_employers", 0))
+    within_7d = int(demand.get("within_7d", 0))
+    if label == "Competitive":
+        return (
+            f"{employers} employers posted similar roles, {within_7d} in the last 7 days, "
+            "so expect competition for candidates; based on demand signals only."
+        )
+    if label == "Hard to fill":
+        return (
+            f"Only {relevant} relevant postings were found even after broadening the search, "
+            "so expect a long or difficult search; low evidence, demand signals only."
+        )
+    return (
+        f"Demand is modest ({relevant} postings from {employers} employers), "
+        "so standard pay and a clear job ad should attract candidates; demand signals only."
+    )
+
+
+def _is_clean_outlook_reason(reason: str, label: str, demand: dict[str, Any]) -> bool:
+    if not reason:
+        return False
+    lower_r = reason.lower()
+    if lower_r.startswith("based on demand signals such as"):
+        return False
+    sentences = [s for s in re.split(r"[.!?]+(?:\s+|$)", reason.strip()) if s.strip()]
+    if len(sentences) != 1:
+        return False
+    if demand.get("confidence") == "Low" and label == "Hard to fill":
+        claims_competition = any(
+            phrase in lower_r
+            for phrase in ("competition looks real", "intense competition", "heavy competition")
+        )
+        mentions_thin = any(
+            phrase in lower_r
+            for phrase in ("thin", "low confidence", "low evidence", "small sample", "few ")
+        )
+        if claims_competition or not mentions_thin:
+            return False
+    return True
+
+
 def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
     """Generate the final MarketBrief via structured output, enforce plain English, and overwrite computed fields."""
     raw_req = state.get("request")
@@ -329,22 +372,8 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
     if reason:
         reason = reason[0].upper() + reason[1:]
 
-    if demand["confidence"] == "Low" and outlook["label"] == "Hard to fill":
-        lower_r = reason.lower()
-        claims_competition = any(
-            phrase in lower_r
-            for phrase in ("competition looks real", "intense competition", "heavy competition")
-        )
-        mentions_thin = any(
-            phrase in lower_r
-            for phrase in ("thin", "low confidence", "small sample", "few ")
-        )
-        if claims_competition or not mentions_thin:
-            reason = (
-                f"Only {demand['relevant_count']} relevant postings were found even after broadening "
-                f"the search, so the evidence is thin (Low confidence) and local talent supply appears "
-                f"scarce; talent-supply data is not available."
-            )
+    if not _is_clean_outlook_reason(reason, outlook["label"], demand):
+        reason = _fallback_outlook_reason(outlook["label"], demand)
 
     final_brief = MarketBrief(
         summary=draft.summary,

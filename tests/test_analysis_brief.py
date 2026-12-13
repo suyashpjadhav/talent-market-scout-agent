@@ -522,7 +522,7 @@ def test_niche_broadened_low_count_is_hard_to_fill_and_notes_thin_evidence():
     out = write_brief_node(state, llm=FakeModel())
     reason = out["brief"]["hiring_outlook"]["reason"]
     assert "competition looks real" not in reason.lower()
-    assert "thin" in reason.lower() or "low confidence" in reason.lower()
+    assert any(k in reason.lower() for k in ("thin", "low confidence", "low evidence"))
 
 
 def test_p25_p75_range_jargon_check_and_markdown_label():
@@ -549,3 +549,99 @@ def test_p25_p75_range_jargon_check_and_markdown_label():
 
     md = render_brief_markdown(bad_brief)
     assert "**Suggested band (middle 50% of disclosed pay):** USD 149,350 – 211,150 per year" in md
+
+
+def _make_outlook_state(label: str, relevant: int, employers: int, within_7d: int, confidence: str) -> dict[str, Any]:
+    return {
+        "request": HiringRequest(role="Data Analyst", location="Bangalore", country_code="in", currency="INR"),
+        "analysis": {
+            "demand": {
+                "relevant_count": relevant,
+                "distinct_employers": employers,
+                "within_7d": within_7d,
+                "within_30d": relevant,
+                "confidence": confidence,
+                "sample_posting_ids": [],
+            },
+            "compensation": {
+                "currency": "INR",
+                "period": "YEAR",
+                "postings_with_pay": 0,
+                "p25": None,
+                "median": None,
+                "p75": None,
+                "confidence": "Low",
+                "salary_posting_ids": [],
+            },
+            "skills": {"top_skills": [], "postings_with_skills": 0, "confidence": "Low"},
+            "outlook": {"label": label, "breakdown": {}},
+        },
+        "qa_log": [],
+        "assumptions": [],
+        "run_notes": [],
+        "fetch_attempts": 1,
+        "pages_used": 2,
+    }
+
+
+def _fake_brief_llm(reason_text: str, label: str = "Competitive"):
+    class _FakeLLM:
+        def with_structured_output(self, _schema: Any, **_kwargs: Any):
+            return RunnableLambda(
+                lambda _pv: MarketBrief(
+                    summary="Sample summary.",
+                    insights=[
+                        Insight(text="Demand", dimension="demand", confidence="Medium", posting_count=20),
+                        Insight(text="Pay", dimension="pay", confidence="Low", posting_count=0),
+                        Insight(text="Skills", dimension="skills", confidence="Low", posting_count=0),
+                    ],
+                    recommendations=Recommendations(job_title="Data Analyst", top_skills=[]),
+                    hiring_outlook=HiringOutlook(label=label, reason=reason_text),
+                    run_notes=RunNotes(postings_analysed=20, fetch_attempts=1),
+                )
+            )
+
+    return _FakeLLM()
+
+
+def test_outlook_reason_fallback_competitive():
+    state = _make_outlook_state("Competitive", relevant=24, employers=21, within_7d=10, confidence="Medium")
+    out = write_brief_node(
+        state,
+        llm=_fake_brief_llm("Based on demand signals such as employer competition, because talent-supply data is not available.", "Competitive"),
+    )
+    assert out["brief"]["hiring_outlook"]["reason"] == (
+        "21 employers posted similar roles, 10 in the last 7 days, "
+        "so expect competition for candidates; based on demand signals only."
+    )
+
+
+def test_outlook_reason_fallback_hard_to_fill():
+    state = _make_outlook_state("Hard to fill", relevant=4, employers=3, within_7d=1, confidence="Low")
+    out = write_brief_node(
+        state,
+        llm=_fake_brief_llm("Based on demand signals such as thin postings.", "Hard to fill"),
+    )
+    assert out["brief"]["hiring_outlook"]["reason"] == (
+        "Only 4 relevant postings were found even after broadening the search, "
+        "so expect a long or difficult search; low evidence, demand signals only."
+    )
+
+
+def test_outlook_reason_fallback_favourable():
+    state = _make_outlook_state("Favourable", relevant=18, employers=14, within_7d=2, confidence="Medium")
+    out = write_brief_node(
+        state,
+        llm=_fake_brief_llm("Based on demand signals such as moderate activity.", "Favourable"),
+    )
+    assert out["brief"]["hiring_outlook"]["reason"] == (
+        "Demand is modest (18 postings from 14 employers), "
+        "so standard pay and a clear job ad should attract candidates; demand signals only."
+    )
+
+
+def test_outlook_reason_preserves_clean_single_sentence():
+    clean = "Twenty-one employers posted recently, so expect steady competition; based on demand signals only."
+    state = _make_outlook_state("Competitive", relevant=24, employers=21, within_7d=10, confidence="Medium")
+    out = write_brief_node(state, llm=_fake_brief_llm(clean, "Competitive"))
+    assert out["brief"]["hiring_outlook"]["reason"] == clean
