@@ -44,6 +44,11 @@ SKILL_ALIASES: dict[str, str] = {
     "a b testing": "a/b testing",
     "data visualisation": "data visualization",
     "data modelling": "data modeling",
+    "cicd": "ci/cd",
+    "ci cd": "ci/cd",
+    "restful api": "rest apis",
+    "restful apis": "rest apis",
+    "rest api": "rest apis",
 }
 
 DISPLAY_NAMES: dict[str, str] = {
@@ -76,6 +81,10 @@ DISPLAY_NAMES: dict[str, str] = {
     "typescript": "TypeScript",
     "r": "R",
     "git": "Git",
+    "go": "Go",
+    "c#": "C#",
+    "c++": "C++",
+    "f#": "F#",
     "api": "APIs",
     "apis": "APIs",
     "bi": "BI",
@@ -109,6 +118,15 @@ DISPLAY_NAMES: dict[str, str] = {
     "http": "HTTP",
     "json": "JSON",
     "rest": "REST",
+    "rest apis": "REST APIs",
+    "graphql": "GraphQL",
+    "nosql": "NoSQL",
+    "grpc": "gRPC",
+    "oauth": "OAuth",
+    "jwt": "JWT",
+    "css": "CSS",
+    "xml": "XML",
+    "yaml": "YAML",
     "olap": "OLAP",
     "oltp": "OLTP",
 }
