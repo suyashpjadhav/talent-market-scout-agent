@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.venv/
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+.next/
+*.pdf
