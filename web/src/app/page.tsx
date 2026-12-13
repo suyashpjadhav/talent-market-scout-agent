@@ -155,6 +155,34 @@ export default function HomePage() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [userId, setUserId] = useState<string>("anonymous");
   const [savedPrefs, setSavedPrefs] = useState<Record<string, unknown>>({});
+  const [healthStatus, setHealthStatus] = useState<"checking" | "waking" | "ready" | "error">("checking");
+
+  // Wake up backend on page load and surface cold-start note if /health takes > 3s
+  useEffect(() => {
+    let cancelled = false;
+    const wakeTimer = setTimeout(() => {
+      if (!cancelled) {
+        setHealthStatus((prev) => (prev === "checking" ? "waking" : prev));
+      }
+    }, 3000);
+
+    fetch(`${API_BASE}/health`)
+      .then((res) => {
+        if (!res.ok) throw new Error("Health check failed");
+        if (!cancelled) setHealthStatus("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setHealthStatus("error");
+      })
+      .finally(() => {
+        clearTimeout(wakeTimer);
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(wakeTimer);
+    };
+  }, []);
 
   // Initialize persistent random user_id in localStorage
   useEffect(() => {
@@ -421,6 +449,17 @@ export default function HomePage() {
         )}
       </header>
 
+      {healthStatus === "waking" && (
+        <p className={styles.serverNotice}>
+          Waking up the server, this can take up to a minute
+        </p>
+      )}
+      {healthStatus === "error" && (
+        <p className={styles.serverError}>
+          Can&apos;t reach the server. Check your connection and try again.
+        </p>
+      )}
+
       {/* Start State */}
       {!runState && (
         <section className={styles.card}>
@@ -444,7 +483,7 @@ export default function HomePage() {
               <span>
                 Saved preferences:{" "}
                 {[
-                  savedPrefs.seniority ? `${String(savedPrefs.seniority)} seniority` : null,
+                  savedPrefs.seniority ? `${String(savedPrefs.seniority)} level` : null,
                   savedPrefs.remote !== undefined
                     ? savedPrefs.remote
                       ? "remote roles"
