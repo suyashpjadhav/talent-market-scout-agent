@@ -55,7 +55,9 @@ def test_clear_request_skips_clarification():
     assert "__interrupt__" not in result
     assert result["request"].role == "Data Analyst"
     assert result["request"].country_code == "in"
+    assert result["request"].currency == "INR"
     assert result["clarification_round"] == 0
+    assert any("INR" in a for a in result["assumptions"])
 
 
 def test_single_round_clarification_resolves():
@@ -94,11 +96,15 @@ def test_single_round_clarification_resolves():
 
 
 def test_two_round_clarification_cap_applies_defaults():
+    calls = {"count": 0}
+
     def always_vague(_prompt_value):
+        calls["count"] += 1
+        # Simulate real LLM returning is_clear=True at cap while keeping broad role/location.
         return IntakeResult(
             request=HiringRequest(role="Engineer", location="Texas", country_code="us"),
-            is_clear=False,
-            questions=["Which discipline?", "Which city?"],
+            is_clear=calls["count"] >= 3,
+            questions=[] if calls["count"] >= 3 else ["Which discipline?", "Which city?"],
         )
 
     graph = build_graph(llm=FakeStructuredLLM(always_vague), checkpointer=MemorySaver())
@@ -110,16 +116,66 @@ def test_two_round_clarification_cap_applies_defaults():
     )
     assert "__interrupt__" in r1
 
-    r2 = graph.invoke(Command(resume=["not sure", "anywhere"]), config=config)
+    r2 = graph.invoke(Command(resume=["not sure", "anything"]), config=config)
     assert "__interrupt__" in r2
 
-    r3 = graph.invoke(Command(resume=["still not sure", "no preference"]), config=config)
+    r3 = graph.invoke(Command(resume=["not sure", "anything"]), config=config)
     assert "__interrupt__" not in r3
     assert r3["clarification_round"] == 2
     assert r3["is_clear"] is True
-    assert r3["request"].role == "Software Engineer"
-    assert len(r3["assumptions"]) >= 1
+    assert r3["request"].role == "Engineer"
+    assert r3["request"].location == "Texas"
+    assert r3["request"].currency == "USD"
+    assumptions_text = " ".join(r3["assumptions"]).lower()
+    assert "engineer" in assumptions_text
+    assert "texas" in assumptions_text
+    assert "usd" in assumptions_text
     assert len(r3["qa_log"]) == 4
+
+
+def test_round_two_prompt_includes_unresolved_fields_only():
+    seen_prompts: list[str] = []
+
+    def responder(prompt_value):
+        seen_prompts.append(prompt_value.to_string())
+        if len(seen_prompts) == 1:
+            return IntakeResult(
+                request=HiringRequest(
+                    role="Software Engineer",
+                    location="Texas",
+                    country_code="us",
+                    seniority="senior",
+                ),
+                is_clear=False,
+                questions=["Which city in Texas or remote?"],
+            )
+        return IntakeResult(
+            request=HiringRequest(
+                role="Software Engineer",
+                location="Austin, TX",
+                country_code="us",
+                seniority="senior",
+                remote=False,
+            ),
+            is_clear=True,
+            questions=[],
+        )
+
+    graph = build_graph(llm=FakeStructuredLLM(responder), checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "test-unresolved-round2"}}
+
+    r1 = graph.invoke(
+        {"raw_request": "Senior Software Engineer, Texas", "clarification_round": 0},
+        config=config,
+    )
+    assert "__interrupt__" in r1
+
+    r2 = graph.invoke(Command(resume=["Austin, onsite"]), config=config)
+    assert "__interrupt__" not in r2
+
+    round2_prompt = seen_prompts[1]
+    assert "Unresolved search-relevant fields: location, remote." in round2_prompt
+    assert "never ask about skills, tools, or degrees" in round2_prompt.lower()
 
 
 def test_strict_msgpack_pause_and_resume(monkeypatch):

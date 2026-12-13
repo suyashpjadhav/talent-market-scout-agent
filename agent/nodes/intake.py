@@ -1,11 +1,40 @@
+import re
 from typing import Any
 
-from agent.llm import get_llm
+from agent.llm import invoke_structured
 from agent.prompts import INTAKE_PROMPT
 from agent.schemas import HiringRequest, IntakeResult
 from agent.state import AgentState
 
 MAX_CLARIFICATION_ROUNDS = 2
+
+_BROAD_ROLES = {"engineer", "developer", "manager", "analyst", "designer", "consultant", "specialist"}
+
+_US_STATES = {
+    "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut",
+    "delaware", "florida", "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa",
+    "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan",
+    "minnesota", "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire",
+    "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio",
+    "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota",
+    "tennessee", "texas", "utah", "vermont", "virginia", "washington", "west virginia",
+    "wisconsin", "wyoming",
+}
+
+_COUNTRY_NAMES = {"india", "us", "usa", "united states", "uk", "united kingdom", "canada", "australia", "germany", "singapore"}
+
+_COUNTRY_CURRENCY: dict[str, tuple[str, str]] = {
+    "in": ("INR", "India"),
+    "us": ("USD", "the US"),
+    "gb": ("GBP", "the UK"),
+    "ca": ("CAD", "Canada"),
+    "au": ("AUD", "Australia"),
+    "sg": ("SGD", "Singapore"),
+    "de": ("EUR", "Germany"),
+    "fr": ("EUR", "France"),
+}
+
+_CURRENCY_MENTION_RE = re.compile(r"\b(INR|USD|EUR|GBP|CAD|AUD|SGD|rupees?|dollars?|rs\.?)\b|[₹$€£]", re.IGNORECASE)
 
 
 def _format_qa_history(qa_log: list[dict[str, str]]) -> str:
@@ -17,34 +46,91 @@ def _format_qa_history(qa_log: list[dict[str, str]]) -> str:
     )
 
 
-def _apply_defaults_for_cap(req: HiringRequest) -> tuple[HiringRequest, list[str]]:
-    """Fill sensible defaults when clarification reaches the 2-round limit."""
-    assumptions: list[str] = []
+def _user_mentioned_currency(raw_request: str, qa_log: list[dict[str, str]]) -> bool:
+    combined = " ".join([raw_request, *[item.get("answer", "") for item in qa_log]])
+    return bool(_CURRENCY_MENTION_RE.search(combined))
+
+
+def _unresolved_fields(req: HiringRequest | None) -> list[str]:
+    if req is None:
+        return ["role/discipline", "location", "seniority", "remote"]
+    fields: list[str] = []
+    if not req.role or req.role.strip().lower() in _BROAD_ROLES:
+        fields.append("role/discipline")
+    loc_lower = (req.location or "").strip().lower()
+    if not loc_lower or loc_lower in _US_STATES or loc_lower in _COUNTRY_NAMES:
+        fields.append("location")
+    if req.seniority is None:
+        fields.append("seniority")
+    if req.remote is None:
+        fields.append("remote")
+    return fields
+
+
+def _apply_currency_default(
+    req: HiringRequest, raw_request: str, qa_log: list[dict[str, str]]
+) -> tuple[HiringRequest, list[str]]:
+    """Ensure local currency is set and record an assumption if defaulted or overridden."""
     updated = req.model_copy()
+    assumptions: list[str] = []
+    cc = (updated.country_code or "us").strip().lower()
+    if len(cc) != 2:
+        cc = "us"
+        updated.country_code = cc
+        assumptions.append("Country defaulted to 'us' because no valid country was specified.")
 
-    if not updated.role or updated.role.strip().lower() in {"engineer", "developer", "manager", "analyst"}:
-        old_role = updated.role or "unspecified role"
-        if old_role.strip().lower() == "engineer":
-            updated.role = "Software Engineer"
-            assumptions.append("Assumed 'Software Engineer' for broad 'Engineer' role after 2 clarification rounds.")
-        elif old_role.strip().lower() == "developer":
-            updated.role = "Software Developer"
-            assumptions.append("Assumed 'Software Developer' for broad 'Developer' role after 2 clarification rounds.")
+    local_currency, country_label = _COUNTRY_CURRENCY.get(cc, ("USD", cc.upper()))
+    requested_currency = (updated.currency or "").strip().upper()
+    mentioned = _user_mentioned_currency(raw_request, qa_log)
+
+    if mentioned and requested_currency and requested_currency != local_currency:
+        updated.currency = local_currency
+        assumptions.append(
+            f"Requested currency {requested_currency} was not applied; kept local currency {local_currency} for {country_label} without FX conversion."
+        )
+    elif not mentioned or not requested_currency:
+        updated.currency = local_currency
+        assumptions.append(
+            f"Currency set to {local_currency}, the local currency for {country_label}."
+        )
+
+    return updated, assumptions
+
+
+def _apply_cap_assumptions(req: HiringRequest) -> tuple[HiringRequest, list[str]]:
+    """Deterministically record defaults/broad scope when the 2-round cap is reached."""
+    updated = req.model_copy()
+    assumptions: list[str] = []
+
+    role = (updated.role or "").strip()
+    role_lower = role.lower()
+    if not role:
+        updated.role = "Software Engineer"
+        assumptions.append("Role defaulted to 'Software Engineer' after 2 unclear answers.")
+    elif role_lower in _BROAD_ROLES:
+        if role_lower == "engineer":
+            assumptions.append(
+                "Role left broad as 'Engineer' after 2 unclear answers; results will mix software, civil, mechanical and other disciplines."
+            )
         else:
-            assumptions.append(f"Proceeded with broad role '{old_role}' after 2 clarification rounds.")
+            assumptions.append(
+                f"Role left broad as '{role}' after 2 unclear answers; results will mix specialties."
+            )
 
-    if not updated.location or not updated.location.strip():
+    location = (updated.location or "").strip()
+    loc_lower = location.lower()
+    if not location:
         updated.location = "United States" if updated.country_code == "us" else "India"
-        assumptions.append(f"Assumed location '{updated.location}' after 2 clarification rounds.")
-    else:
-        assumptions.append(f"Proceeded with location '{updated.location}' as provided after 2 clarification rounds.")
-
-    if not updated.country_code or len(updated.country_code.strip()) != 2:
-        updated.country_code = "us"
-        assumptions.append("Assumed country_code 'us' because no valid country was specified.")
+        assumptions.append(f"Location defaulted to '{updated.location}' after 2 unclear answers.")
+    elif loc_lower in _US_STATES:
+        assumptions.append(f"Location taken as the whole state of {location}.")
+    elif loc_lower in _COUNTRY_NAMES:
+        assumptions.append(f"Location taken as the whole country of {location}.")
 
     if updated.seniority is None:
-        assumptions.append("Assumed all seniority levels (no seniority filter applied).")
+        assumptions.append("Seniority not specified; results will include all experience levels.")
+    if updated.remote is None:
+        assumptions.append("Remote preference not specified; results will include both onsite and remote roles.")
 
     return updated, assumptions
 
@@ -56,44 +142,68 @@ def intake_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
     clarification_round = state.get("clarification_round", 0)
     at_cap = clarification_round >= MAX_CLARIFICATION_ROUNDS
 
-    extra_instruction = (
-        "Clarification limit (2 rounds) reached. You MUST set is_clear=True, "
-        "questions=[], and fill in sensible defaults for any remaining ambiguity."
-        if at_cap
-        else "Evaluate clarity and return up to 3 targeted questions only if needed."
-    )
+    if at_cap:
+        extra_instruction = (
+            "Clarification limit (2 rounds) reached. You MUST set is_clear=True and questions=[]. "
+            "Keep any still-unresolved broad role or location as-is rather than inventing specifics."
+        )
+    elif clarification_round > 0:
+        unresolved = ", ".join(_unresolved_fields(state.get("request"))) or "none"
+        extra_instruction = (
+            f"Follow-up round {clarification_round}. Unresolved search-relevant fields: {unresolved}. "
+            "ONLY ask follow-up questions about fields that are still unresolved and change the search "
+            "(role/discipline, location, seniority, remote). Never ask about skills, tools, or degrees."
+        )
+    else:
+        extra_instruction = (
+            "Evaluate clarity and return up to 3 targeted questions only if needed. "
+            "Only ask about search-relevant fields (role/discipline, location, seniority, remote); "
+            "never ask about skills, tools, or degrees."
+        )
 
-    model = llm if llm is not None else get_llm(cheap=False)
-    structured_llm = model.with_structured_output(IntakeResult)
-    chain = INTAKE_PROMPT | structured_llm
-
-    result: IntakeResult = chain.invoke(
+    result: IntakeResult = invoke_structured(
+        INTAKE_PROMPT,
         {
             "raw_request": raw_request,
+            "clarification_round": clarification_round,
             "qa_history": _format_qa_history(qa_log),
             "extra_instruction": extra_instruction,
-        }
+        },
+        IntakeResult,
+        llm=llm,
     )
 
-    if at_cap and not result.is_clear:
-        fixed_request, new_assumptions = _apply_defaults_for_cap(result.request)
+    updated_request = result.request
+    new_assumptions: list[str] = []
+
+    if at_cap:
+        updated_request, cap_assumptions = _apply_cap_assumptions(updated_request)
+        updated_request, currency_assumptions = _apply_currency_default(
+            updated_request, raw_request, qa_log
+        )
+        new_assumptions.extend(cap_assumptions)
+        new_assumptions.extend(currency_assumptions)
         return {
-            "request": fixed_request,
+            "request": updated_request,
             "is_clear": True,
             "pending_questions": [],
             "assumptions": new_assumptions,
         }
 
-    if at_cap:
-        # Even if the LLM marked is_clear=True at cap, ensure no questions remain.
+    if result.is_clear:
+        updated_request, currency_assumptions = _apply_currency_default(
+            updated_request, raw_request, qa_log
+        )
+        new_assumptions.extend(currency_assumptions)
         return {
-            "request": result.request,
+            "request": updated_request,
             "is_clear": True,
             "pending_questions": [],
+            "assumptions": new_assumptions,
         }
 
     return {
-        "request": result.request,
-        "is_clear": result.is_clear,
-        "pending_questions": [] if result.is_clear else result.questions[:3],
+        "request": updated_request,
+        "is_clear": False,
+        "pending_questions": result.questions[:3],
     }
