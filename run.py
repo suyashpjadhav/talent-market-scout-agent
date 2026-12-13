@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from langgraph.types import Command
 
 from agent.graph import build_graph
+from agent.llm import LLMUnavailableError
 
 
 def _serialize(obj: Any) -> Any:
@@ -36,7 +37,11 @@ def main() -> int:
     }
 
     while True:
-        result = graph.invoke(payload, config=config)
+        try:
+            result = graph.invoke(payload, config=config)
+        except LLMUnavailableError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
         interrupts = result.get("__interrupt__")
         if not interrupts:
             break
