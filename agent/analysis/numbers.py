@@ -98,6 +98,7 @@ def compute_outlook_label(
     seniority_ask_share: float = 0.0,
     above_median_pay_signal: bool = False,
     fetch_attempts: int = 1,
+    search_succeeded: bool = True,
 ) -> tuple[Literal["Favourable", "Competitive", "Hard to fill"], int, dict[str, int]]:
     """Compute hiring outlook label from a 0-100 hiring-pressure score (demand signals only).
 
@@ -107,13 +108,25 @@ def compute_outlook_label(
       - recency_urgency (0-20): round(recency_30d_share * 10 + recency_7d_share * 10)
       - seniority_asks (0-30): round(seniority_ask_share * 30)
       - pay_premium (0-15): 15 if p75 >= 1.25 * median else 0
-      - thin_supply_after_broaden (0-35): 35 if fetch_attempts >= 2 and relevant_count < 15 else 0
+      - thin_supply_after_broaden (0-70): 70 if fetch_attempts >= 2 and relevant_count < 15 else 0
 
     Thresholds (0-100):
       - < 35  -> "Favourable" (low hiring pressure)
       - 35-69 -> "Competitive" (moderate hiring pressure)
       - >= 70 -> "Hard to fill" (high hiring pressure)
     """
+    if not search_succeeded and relevant_count == 0:
+        breakdown = {
+            "volume_per_page": 0,
+            "employer_spread": 0,
+            "recency_urgency": 0,
+            "seniority_asks": 0,
+            "pay_premium": 0,
+            "thin_supply_after_broaden": 0,
+            "total": 0,
+        }
+        return "Competitive", 0, breakdown
+
     per_page = relevant_count / max(1, pages_fetched)
     volume_pts = min(15, round(per_page * 1.5))
     employer_pts = min(10, round(max(0, distinct_employers) * 0.35))
@@ -123,7 +136,7 @@ def compute_outlook_label(
     )
     seniority_pts = round(max(0.0, min(1.0, seniority_ask_share)) * 30)
     pay_pts = 15 if above_median_pay_signal else 0
-    thin_supply_pts = 35 if (fetch_attempts >= 2 and relevant_count < 15) else 0
+    thin_supply_pts = 70 if (search_succeeded and fetch_attempts >= 2 and relevant_count < 15) else 0
 
     score = min(100, volume_pts + employer_pts + recency_pts + seniority_pts + pay_pts + thin_supply_pts)
     breakdown = {
@@ -149,6 +162,7 @@ def compute_numbers(
     target_currency: str,
     pages_fetched: int = 1,
     fetch_attempts: int = 1,
+    search_succeeded: bool = True,
     now: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """Compute demand, recency, top employers, annual compensation, and outlook in pure Python."""
@@ -237,6 +251,7 @@ def compute_numbers(
         seniority_ask_share=seniority_ask_share,
         above_median_pay_signal=above_median_pay,
         fetch_attempts=fetch_attempts,
+        search_succeeded=search_succeeded,
     )
 
     return {

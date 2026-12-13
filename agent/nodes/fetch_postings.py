@@ -4,7 +4,13 @@ from typing import Any, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
-from agent.llm import LLMUnavailableError, _invoke_with_retry, _sanitize_error_reason, get_llm
+from agent.llm import (
+    LLMUnavailableError,
+    _invoke_with_retry,
+    _sanitize_error_reason,
+    get_llm,
+    get_model_names,
+)
 from agent.prompts import FETCH_POSTINGS_SYSTEM_PROMPT
 from agent.schemas import HiringRequest, Posting
 from agent.state import AgentState
@@ -20,28 +26,38 @@ _STOP_MODIFIERS = {
 }
 
 
-def _extract_role_keywords(role: str, variants: list[str]) -> tuple[list[str], set[str]]:
+def _norm_token(tok: str) -> str:
+    if tok == "biology":
+        return "biologist"
+    return tok
+
+
+def _phrase_token_sets(role: str, variants: list[str]) -> tuple[list[str], list[set[str]]]:
     phrases = [p.strip().lower() for p in [role, *variants] if p and p.strip()]
-    tokens: set[str] = set()
+    token_sets: list[set[str]] = []
     for phrase in phrases:
-        for tok in re.findall(r"[a-z0-9]+", phrase):
-            if tok not in _STOP_MODIFIERS and (len(tok) >= 3 or tok in {"ai", "bi", "ml", "qa", "hr", "ui", "ux"}):
-                tokens.add(tok)
-    return phrases, tokens
+        toks = {
+            _norm_token(tok)
+            for tok in re.findall(r"[a-z0-9]+", phrase)
+            if tok not in _STOP_MODIFIERS and (len(tok) >= 3 or tok in {"ai", "bi", "ml", "qa", "hr", "ui", "ux"})
+        }
+        if toks:
+            token_sets.append(toks)
+    return phrases, token_sets
 
 
 def is_relevant_title(title: str, role: str, variants: list[str]) -> bool:
-    """Return True if posting title matches the role or any planned variant keyword."""
+    """Return True if posting title matches the role or a full planned variant phrase."""
     title_lower = (title or "").strip().lower()
     if not title_lower:
         return False
-    phrases, tokens = _extract_role_keywords(role, variants)
-    if not phrases and not tokens:
+    phrases, token_sets = _phrase_token_sets(role, variants)
+    if not phrases and not token_sets:
         return True
     if any(phrase in title_lower for phrase in phrases):
         return True
-    title_tokens = set(re.findall(r"[a-z0-9]+", title_lower))
-    return bool(tokens & title_tokens)
+    title_tokens = {_norm_token(tok) for tok in re.findall(r"[a-z0-9]+", title_lower)}
+    return any(p_tokens <= title_tokens for p_tokens in token_sets)
 
 
 def dedupe_and_filter_postings(
@@ -122,9 +138,16 @@ def fetch_postings_node(
         )
         messages: list[Any] = [sys_msg, human_msg]
 
+        model_label = get_model_names()[0] if llm is None else None
         for _ in range(_MAX_TOOL_ITERATIONS):
             try:
-                response = _invoke_with_retry(bound_model, messages, max_attempts=2, backoff_seconds=0.5)
+                response = _invoke_with_retry(
+                    bound_model,
+                    messages,
+                    max_attempts=2,
+                    backoff_seconds=0.5,
+                    model_label=model_label,
+                )
             except Exception as exc:
                 raise LLMUnavailableError(
                     f"Tool-calling LLM call failed in fetch_postings: {_sanitize_error_reason(exc)}"
@@ -158,10 +181,16 @@ def fetch_postings_node(
     run_notes: list[str] = []
     for entry in query_log:
         page_label = entry.get("page_label", "1")
-        run_notes.append(
-            f"Query '{entry['query']}' (page {page_label}, country={entry['country']}, "
-            f"date_posted={entry['date_posted']}, cached={entry['cached']}) -> {entry['results']} postings"
-        )
+        if entry.get("error"):
+            run_notes.append(
+                f"Query '{entry['query']}' (country={entry['country']}, "
+                f"date_posted={entry['date_posted']}) failed: {entry['error']}"
+            )
+        else:
+            run_notes.append(
+                f"Query '{entry['query']}' (page {page_label}, country={entry['country']}, "
+                f"date_posted={entry['date_posted']}, cached={entry['cached']}) -> {entry['results']} postings"
+            )
     if not query_log and client.pages_remaining <= 0:
         run_notes.append("Fetch skipped: live page budget already exhausted.")
 
@@ -169,10 +198,18 @@ def fetch_postings_node(
     if new_attempts >= 3 and len(merged) < MIN_POSTINGS:
         new_assumptions.append(f"only {len(merged)} relevant postings found")
 
+    any_succeeded_now = any(not entry.get("error") for entry in query_log)
+    search_succeeded = bool(state.get("search_succeeded", False)) or any_succeeded_now or bool(merged)
+    search_errors = [str(entry["error"]) for entry in query_log if entry.get("error")]
+    if not query_log and client.pages_remaining <= 0 and not search_succeeded:
+        search_errors.append("live page budget exhausted before any query succeeded")
+
     return {
         "postings": [p.model_dump() for p in merged],
         "fetch_attempts": new_attempts,
         "pages_used": already_used + client.pages_used,
+        "search_succeeded": search_succeeded,
+        "search_errors": search_errors,
         "run_notes": run_notes,
         "assumptions": new_assumptions,
     }

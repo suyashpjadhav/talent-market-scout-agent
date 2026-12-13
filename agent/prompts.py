@@ -36,7 +36,7 @@ INTAKE_PROMPT = ChatPromptTemplate.from_messages(
 PLAN_SEARCH_SYSTEM_PROMPT = """You are a talent market research planner. Given a normalized HiringRequest, clarification Q&A, and assumptions, produce a SearchPlan for JSearch.
 
 Rules:
-- title_variants: 2 to 4 realistic job title variants ordered from most exact/primary to closely related variants (e.g. ["Data Analyst", "Business Intelligence Analyst", "Product Data Analyst"]).
+- title_variants: 2 to 4 realistic job title variants ordered from most exact/primary to closely related variants within the exact same discipline (e.g. ["Data Analyst", "Business Intelligence Analyst", "Product Data Analyst"]; for "Marine Biologist", keep variants strictly in marine biology/oceanography, not unrelated fields like fisheries or terrestrial ecology).
 - location: Use the target city, metro, state, or country from the request.
 - country_code: Must match the 2-letter lowercase ISO country code from the request (e.g. "in", "us").
 - date_posted: Default to "month" unless the request implies urgency or a different window.
@@ -61,7 +61,7 @@ FETCH_POSTINGS_SYSTEM_PROMPT = """You are a talent market data collector. Use th
 Rules:
 - Always pass country="{country_code}" and date_posted="{date_posted}".
 - Start with the primary role query in lowercase: "<primary_title> in <location>" with num_pages=1.
-- Use cursor from a response to fetch the next page if more results are needed, or run queries for other title_variants.
+- Always pass num_pages=1 (10 results per call) and use cursor from a response to fetch page 2+ if more results are needed, or run queries for other title_variants.
 - If remote preference is true, pass work_from_home=True.
 - Stop calling search_jobs once you have gathered around {target_postings} postings, no more cursors/variants remain, or pages_remaining reaches 0.
 - Do not make redundant calls with the exact same parameters.
@@ -99,7 +99,7 @@ Rules:
 - insights: provide 3 insights covering dimensions "demand", "pay", and "skills" in that order.
   - For "pay" when postings_with_pay is 0, write: "None of the {postings_count} postings disclosed a salary, so no pay band can be given."
   - When sample size is under 10, state clearly that the sample is small.
-- hiring_outlook: set label to "{outlook_label}" and write a one-line reason consistent with that hiring-pressure label. Do NOT repeat the label name at the start of the reason (start directly with the explanation, e.g. "Based on demand signals..."). Explicitly note that it is based on demand signals (such as employer competition, posting recency, and seniority asks) because talent-supply data is not available.
+- hiring_outlook: set label to "{outlook_label}" and write a one-line reason consistent with that hiring-pressure label. Do NOT repeat the label name at the start of the reason (start directly with the explanation, e.g. "Based on demand signals..."). Explicitly note that it is based on demand signals (such as employer competition, posting recency, and seniority asks) because talent-supply data is not available. When demand confidence is Low after broadening (fewer than 10 postings), state clearly that the evidence is thin (Low confidence) and local supply looks scarce rather than claiming strong competition.
 - recommendations: set job_title to "{job_title}", salary_band to the computed band (or null if no pay data), and top_skills to the top computed skills.
 - run_notes: preserve the provided run_notes fields.
 """

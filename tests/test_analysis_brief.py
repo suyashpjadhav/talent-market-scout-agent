@@ -434,3 +434,76 @@ def test_redact_masks_emails_and_phones_preserves_salaries_and_dates():
     posting = normalize_posting({"job_id": "r1", "job_title": "Data Analyst", "job_description": sample})
     assert "hr@company.com" not in posting.description
     assert "[EMAIL_REDACTED]" in posting.description
+
+
+def test_niche_broadened_low_count_is_hard_to_fill_and_notes_thin_evidence():
+    label, score, bd = compute_outlook_label(
+        relevant_count=4,
+        pages_fetched=8,
+        distinct_employers=4,
+        recency_30d_share=0.5,
+        recency_7d_share=0.0,
+        seniority_ask_share=0.0,
+        above_median_pay_signal=False,
+        fetch_attempts=3,
+    )
+    assert label == "Hard to fill"
+    assert score >= 70
+    assert bd["thin_supply_after_broaden"] == 70
+
+    draft = MarketBrief(
+        summary="Only 4 postings were found after broadening.",
+        insights=[
+            Insight(text="Demand thin.", dimension="demand", confidence="Low", posting_count=4),
+            Insight(text="No pay.", dimension="pay", confidence="Low", posting_count=0),
+            Insight(text="Few skills.", dimension="skills", confidence="Low", posting_count=2),
+        ],
+        recommendations=Recommendations(job_title="Marine Biologist", salary_band=None, top_skills=[]),
+        hiring_outlook=HiringOutlook(
+            label="Hard to fill",
+            reason="Competition looks real despite the small sample.",
+        ),
+        run_notes=RunNotes(postings_analysed=4, fetch_attempts=3),
+    )
+
+    class FakeModel:
+        def with_structured_output(self, _schema, **_kwargs):
+            return RunnableLambda(lambda _inp: draft)
+
+    state = {
+        "request": HiringRequest(role="Marine Biologist", location="Shimla", country_code="in", currency="INR"),
+        "postings": [{"id": str(i), "title": "Marine Biologist", "employer": f"Emp{i}"} for i in range(4)],
+        "analysis": {
+            "demand": {
+                "relevant_count": 4,
+                "confidence": "Low",
+                "sample_posting_ids": ["0", "1", "2", "3"],
+                "distinct_employers": 4,
+                "recency": {"within_7d": 0, "within_30d": 2, "older": 2, "unknown": 0},
+                "top_employers": [],
+            },
+            "compensation": {
+                "currency": "INR",
+                "period": "YEAR",
+                "postings_with_pay": 0,
+                "confidence": "Low",
+                "disclosure_rate": 0.0,
+                "median": None,
+                "p25": None,
+                "p75": None,
+                "salary_posting_ids": [],
+            },
+            "skills": {"confidence": "Low", "postings_with_skills": 2, "top_skills": []},
+            "outlook": {"label": label, "score": score, "breakdown": bd},
+        },
+        "qa_log": [],
+        "assumptions": ["only 4 relevant postings found"],
+        "run_notes": [],
+        "fetch_attempts": 3,
+        "pages_used": 8,
+    }
+
+    out = write_brief_node(state, llm=FakeModel())
+    reason = out["brief"]["hiring_outlook"]["reason"]
+    assert "competition looks real" not in reason.lower()
+    assert "thin" in reason.lower() or "low confidence" in reason.lower()
