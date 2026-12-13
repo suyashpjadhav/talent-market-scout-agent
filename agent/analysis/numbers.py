@@ -1,9 +1,16 @@
+import re
 import statistics
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
 from agent.schemas import Posting
+
+_SENIORITY_RE = re.compile(
+    r"\b(senior|sr\.?|lead|principal|staff|architect|manager|head|director|"
+    r"[4-9]\+?\s*(?:-\s*\d+\s*)?years?|1\d\+?\s*years?)\b",
+    re.IGNORECASE,
+)
 
 # Confidence thresholds based on sample size: >=30 gives reliable market signal, 10-29 is directional, <10 is sparse.
 CONFIDENCE_HIGH_MIN = 30
@@ -84,28 +91,42 @@ def _annualize_salary(posting: Posting, target_currency: str) -> tuple[Optional[
 def compute_outlook_label(
     *,
     relevant_count: int,
+    pages_fetched: int = 1,
     distinct_employers: int,
     recency_30d_share: float,
-    disclosure_rate: float,
+    recency_7d_share: float = 0.0,
+    seniority_ask_share: float = 0.0,
+    above_median_pay_signal: bool = False,
 ) -> tuple[Literal["Favourable", "Competitive", "Hard to fill"], int]:
-    """Compute hiring outlook label from a 0-100 market supply/activity score.
+    """Compute hiring outlook label from a 0-100 hiring-pressure score (demand signals only).
 
-    Formula (0-100):
-      - Volume (0-40): min(40, relevant_count)
-      - Employer diversity (0-30): min(30, distinct_employers * 2)
-      - Recency <=30d share (0-20): round(recency_30d_share * 20)
-      - Pay disclosure rate (0-10): round(disclosure_rate * 10)
-    Thresholds: >=65 -> Favourable, 35-64 -> Competitive, <35 -> Hard to fill.
+    Higher hiring pressure means more employers competing for the same talent profile,
+    urgent/recent openings, and senior experience asks:
+      - Volume per page fetched (0-25): min(25, round((relevant_count / max(1, pages_fetched)) * 2.5))
+      - Employer competition (0-30): min(30, round(distinct_employers * 1.5))
+      - Recency / urgency share (0-25): round(recency_30d_share * 15 + recency_7d_share * 10)
+      - Seniority / experience asks (0-15): round(seniority_ask_share * 15)
+      - Above-median / premium pay spread (0-5): 5 if p75 >= 1.25 * median else 0
+
+    Thresholds (0-100):
+      - < 35  -> "Favourable" (low hiring pressure)
+      - 35-69 -> "Competitive" (moderate hiring pressure)
+      - >= 70 -> "Hard to fill" (high hiring pressure)
     """
-    volume_pts = min(40, max(0, relevant_count))
-    employer_pts = min(30, max(0, distinct_employers) * 2)
-    recency_pts = round(max(0.0, min(1.0, recency_30d_share)) * 20)
-    pay_pts = round(max(0.0, min(1.0, disclosure_rate)) * 10)
-    score = volume_pts + employer_pts + recency_pts + pay_pts
+    per_page = relevant_count / max(1, pages_fetched)
+    volume_pts = min(25, round(per_page * 2.5))
+    employer_pts = min(30, round(max(0, distinct_employers) * 1.5))
+    recency_pts = round(
+        max(0.0, min(1.0, recency_30d_share)) * 15
+        + max(0.0, min(1.0, recency_7d_share)) * 10
+    )
+    seniority_pts = round(max(0.0, min(1.0, seniority_ask_share)) * 15)
+    pay_pts = 5 if above_median_pay_signal else 0
+    score = volume_pts + employer_pts + recency_pts + seniority_pts + pay_pts
 
-    if score >= 65:
+    if score < 35:
         return "Favourable", score
-    if score >= 35:
+    if score < 70:
         return "Competitive", score
     return "Hard to fill", score
 
@@ -114,6 +135,7 @@ def compute_numbers(
     postings: list[Posting | dict[str, Any]],
     *,
     target_currency: str,
+    pages_fetched: int = 1,
     now: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """Compute demand, recency, top employers, annual compensation, and outlook in pure Python."""
@@ -132,8 +154,12 @@ def compute_numbers(
     annual_salaries: list[float] = []
     salary_posting_ids: list[str] = []
     excluded_other_currency_ids: list[str] = []
+    seniority_ask_count = 0
 
     for p in items:
+        text_for_sen = f"{p.title} {' '.join(p.qualifications)} {p.description[:1000]}"
+        if _SENIORITY_RE.search(text_for_sen):
+            seniority_ask_count += 1
         dt = _parse_posted_at(p.posted_at)
         if dt is None:
             unknown_date_ids.append(p.id)
@@ -182,13 +208,21 @@ def compute_numbers(
 
     disclosure_rate = round(pay_count / total, 4) if total > 0 else 0.0
     recency_30d_share = (len(within_30d_ids) / total) if total > 0 else 0.0
+    recency_7d_share = (len(within_7d_ids) / total) if total > 0 else 0.0
+    seniority_ask_share = (seniority_ask_count / total) if total > 0 else 0.0
+    above_median_pay = bool(
+        median_val is not None and p75_val is not None and median_val > 0 and p75_val >= 1.25 * median_val
+    )
     distinct_employers = len(employer_counts)
 
     outlook_label, outlook_score = compute_outlook_label(
         relevant_count=total,
+        pages_fetched=pages_fetched,
         distinct_employers=distinct_employers,
         recency_30d_share=recency_30d_share,
-        disclosure_rate=disclosure_rate,
+        recency_7d_share=recency_7d_share,
+        seniority_ask_share=seniority_ask_share,
+        above_median_pay_signal=above_median_pay,
     )
 
     return {

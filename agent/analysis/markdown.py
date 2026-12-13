@@ -11,8 +11,15 @@ def render_brief_markdown(brief: MarketBrief | dict[str, Any]) -> str:
     """Render a MarketBrief JSON/model into a clean, plain Markdown report."""
     b = brief if isinstance(brief, MarketBrief) else MarketBrief.model_validate(brief)
 
+    loc = (b.run_notes.location or "").strip()
+    title = (
+        f"# Talent Market Brief: {b.recommendations.job_title}, {loc}"
+        if loc
+        else f"# Talent Market Brief: {b.recommendations.job_title}"
+    )
+
     lines: list[str] = [
-        f"# Talent Market Brief: {b.recommendations.job_title}",
+        title,
         "",
         "## Summary",
         b.summary.strip(),
@@ -48,6 +55,7 @@ def render_brief_markdown(brief: MarketBrief | dict[str, Any]) -> str:
             "",
             "## Run Notes",
             f"- **Postings Analysed:** {rn.postings_analysed}",
+            f"- **Page Budget:** {rn.page_budget} (Live pages used: {rn.pages_used})",
             f"- **Fetch Attempts:** {rn.fetch_attempts}",
             f"- **Data Source:** {rn.data_source}",
         ]

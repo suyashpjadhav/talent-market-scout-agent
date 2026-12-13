@@ -46,6 +46,65 @@ SKILL_ALIASES: dict[str, str] = {
     "data modelling": "data modeling",
 }
 
+DISPLAY_NAMES: dict[str, str] = {
+    "sql": "SQL",
+    "power bi": "Power BI",
+    "python": "Python",
+    "excel": "Excel",
+    "tableau": "Tableau",
+    "aws": "AWS",
+    "gcp": "GCP",
+    "azure": "Azure",
+    "azure devops": "Azure DevOps",
+    "a/b testing": "A/B Testing",
+    "postgresql": "PostgreSQL",
+    "mysql": "MySQL",
+    "etl": "ETL",
+    "elt": "ELT",
+    "llms": "LLMs",
+    "generative ai": "Generative AI",
+    "machine learning": "Machine Learning",
+    "nlp": "NLP",
+    "pandas": "pandas",
+    "numpy": "NumPy",
+    "scikit-learn": "scikit-learn",
+    "docker": "Docker",
+    "kubernetes": "Kubernetes",
+    "sap": "SAP",
+    "erp": "ERP",
+    "javascript": "JavaScript",
+    "typescript": "TypeScript",
+    "r": "R",
+    "git": "Git",
+    "api": "APIs",
+    "apis": "APIs",
+    "bi": "BI",
+    "ai": "AI",
+    "looker": "Looker",
+    "snowflake": "Snowflake",
+    "databricks": "Databricks",
+    "spark": "Spark",
+    "hadoop": "Hadoop",
+    "sas": "SAS",
+    "spss": "SPSS",
+    "ssrs": "SSRS",
+    "ssis": "SSIS",
+    "dax": "DAX",
+    "vba": "VBA",
+    "jira": "Jira",
+    "git": "Git",
+}
+
+
+def display_skill_name(canon: str) -> str:
+    """Return proper display casing for a canonical skill name."""
+    key = (canon or "").strip().lower()
+    if not key:
+        return ""
+    if key in DISPLAY_NAMES:
+        return DISPLAY_NAMES[key]
+    return key.title()
+
 _PUNCT_EDGE_RE = re.compile(r"^[\s.,;:!?()\[\]{}\"']+|[\s.,;:!?()\[\]{}\"']+$")
 _MULTI_SPACE_RE = re.compile(r"\s+")
 
@@ -89,6 +148,7 @@ def merge_skills(
     skills_summary = [
         {
             "skill": skill,
+            "display_name": display_skill_name(skill),
             "count": len(pids),
             "share": round(len(pids) / total_postings, 4) if total_postings > 0 else 0.0,
             "sample_posting_ids": pids[:3],
