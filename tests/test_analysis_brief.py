@@ -645,3 +645,41 @@ def test_outlook_reason_preserves_clean_single_sentence():
     state = _make_outlook_state("Competitive", relevant=24, employers=21, within_7d=10, confidence="Medium")
     out = write_brief_node(state, llm=_fake_brief_llm(clean, "Competitive"))
     assert out["brief"]["hiring_outlook"]["reason"] == clean
+
+
+def test_skills_insight_uses_total_analysed_postings_denominator():
+    state = _make_outlook_state("Competitive", relevant=24, employers=21, within_7d=10, confidence="Medium")
+    state["analysis"]["skills"] = {
+        "top_skills": [{"skill": "java", "display_name": "Java", "count": 11, "sample_posting_ids": ["1"]}],
+        "postings_with_skills": 21,
+        "confidence": "Medium",
+    }
+
+    class _BadSkillsLLM:
+        def with_structured_output(self, _schema: Any, **_kwargs: Any):
+            return RunnableLambda(
+                lambda _pv: MarketBrief(
+                    summary="Sample summary.",
+                    insights=[
+                        Insight(text="Demand", dimension="demand", confidence="Medium", posting_count=24),
+                        Insight(text="Pay", dimension="pay", confidence="Low", posting_count=0),
+                        Insight(
+                            text="Java appears in 11 of 21 postings with skills (52%).",
+                            dimension="skills",
+                            confidence="Medium",
+                            posting_count=21,
+                        ),
+                    ],
+                    recommendations=Recommendations(job_title="Software Engineer", top_skills=["Java"]),
+                    hiring_outlook=HiringOutlook(
+                        label="Competitive",
+                        reason="21 employers posted recently; based on demand signals only.",
+                    ),
+                    run_notes=RunNotes(postings_analysed=24, fetch_attempts=1),
+                )
+            )
+
+    out = write_brief_node(state, llm=_BadSkillsLLM())
+    skills_ins = next(i for i in out["brief"]["insights"] if i["dimension"] == "skills")
+    assert skills_ins["posting_count"] == 24
+    assert skills_ins["text"] == "Java appears in 11 of 24 postings (46%); 3 postings listed no specific skills."
