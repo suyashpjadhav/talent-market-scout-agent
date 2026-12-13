@@ -1,0 +1,10 @@
+[
+  {
+    "question": "Which engineering discipline are you hiring for (e.g., Software, Mechanical, Civil, Electrical)?",
+    "answer": "software"
+  },
+  {
+    "question": "Are you targeting a specific metro area in Texas (such as Austin, Dallas, or Houston) or statewide/remote?",
+    "answer": "austin"
+  }
+]

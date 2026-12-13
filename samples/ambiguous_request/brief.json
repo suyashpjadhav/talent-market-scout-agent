@@ -1,0 +1,108 @@
+{
+  "summary": "Based on a sample of 52 postings fetched (page budget 8), demand for Software Engineer roles in Austin, Texas shows strong engagement across 43 distinct employers, with 19 postings posted within the last 7 days and 51 posted within the last 30 days. When pay is disclosed, the median is $165,625 a year; middle 50% between $139,350 and $196,575 (18 of 52 postings disclosed pay). Top requested skills include Java, Python, and TypeScript, aligning with a Competitive hiring outlook.",
+  "insights": [
+    {
+      "text": "Out of a sample of 52 postings fetched (page budget 8) for Software Engineer in Austin, Texas, 19 were posted within the last 7 days and 51 within the last 30 days, spread across 43 distinct employers.",
+      "dimension": "demand",
+      "confidence": "High",
+      "posting_count": 52,
+      "sample_posting_ids": [
+        "LU1zNGxLS3RORW1rUEVjZ0FBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZbGhKVVRJMmFqTnhTbWRpTW5GUWFIaHZaRFpCTkRGNWVWRXhRVmw2TWtOdGFUSk9OVU4xTjJsaWNtVTFPV3BZYzIxRlNGOXhNVlZsU2tKSWEyVXdTV2xsVjNWUVVWOXBURFJwUTA5elYyWlJiRnBTU1RkTWFGRmlYMVo0ZGxwc1oyaHBOMDU2VVcxbFNuZGxVREZwVG5aS1N6Sm1Ra3RVU0RaNVFuUm5OakpGVXpWVGEwUVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSWRXeFdaWFZOUlRaWk5WQjFlRzFDWWpOS2JVeHFiV1Z6WmtkUjo4OTJkODQ4Yg",
+        "MXp2ajUxS3VfMWwtbGVnZEFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZUzE0YkdKVVRVSk9ZMlZ6TkhCbGR6QnVVMnBqVlc1emJFWkZjbVJYU0VSbFRrdDRjRkZxYnpWRGVIQmhRV2RuVVRkelMwNVlaM2c1VVVaSFUzZFlNbHA0TFVWNWJVaERNVlZOYlVwWFFsZFJTa1prV2tJeVowZDVNM1l6YnkxUGNqZDBjMUpDUlhwVFN6RTBSVmQ2ZEVSVVpEZHZjRE5MVGpGc1RHSldaakkxVm05SmJUWVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSVptVmhjV2szVjJwSVdsOVJaMDVzT1VGM2JrNTFTV2gxVkdWUjpiMzJmODZkOQ",
+        "aDFYbXFXbkJFVU9SVFNGTkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXVEJyYm0wMkxYQXpOMVUxUTJKVlYzUmxPREJHYW5abU9GcE1NeTExY0Zoa2MwZGZOMTlrYlhwM2EwNURWbEJmVFZJMlVXOXBZMkZvYUZKSmIyWldhMWcyY0haVlFsUnpOVXBzWTJ0S2JIRjVMVzgzTVdOTlUzQmZPVU40VVdOT2NsSk9ZVFZVTmxNd1UwcEhXbDlKTFZGUmJUTklSMHhvTVcxS1lWWmpkM2xWWkdzek1Wa1NGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSGJHUm5hMnRHWW05Zk16VjVVSGN5T0UxV01GWlVaVVpvVlZKbjplYzM1ODM1Mw",
+        "cFBkMlJHaEJzdnlINXpXdkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZa1ptYzBadGFtbzNZbFpCYlhCWFNYWlFiamszTTBwaVFWZEtiRTlJWTNVNVpHY3dRV3hxY2tKMVNuUk5hMUJDTlRKUlVTMVlXbWx0UkdKVVVtNHpkazVvT1ZGRlQwdHhNMFJ2UlVwMmFFNUVNRU42YmtOaFpuUnhlSGxLWDNSSFZrOVRSMU01V0dSSk5ERkdhelo2WVRkSFgycEVSekptV21oMllsSk9UM3BSTlZoSVYxQVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSU5UTnpSWGszYkhFdE5IaFZTRUpzZDBsWWVqTjVhbDkxYUhkUjo5Mzk0ZTdhZQ",
+        "QkM4cUN6MGl1ekppRVIyQkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZVjkyUmtjdFIxOVdTMEZwUkdWUGVHOVNZVTVNZGtsVmJIbHhUbTVTVTFrMFVXOTJaek5xWVROdFQzZERVSGw2Y0haSVZFaHdOakY0WDJkaFNVVlVXREJQTnpWMWVHNUtOVGQ1WW5SU1dWUnFZbE5CVlVob1VtdDBTWGhoU21GT2VEZHJRVTVCYlZKck1WbHdWRkpyYVhCT2FVeHdVbGRsVWxKMWFYVjZSMkpTVTFKb1oxZ1NGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSWFtWldNemhXVmpGaWMwOVZUbXMwZW5STFJUTlJXWGRZY0dkQjozZmY5ZDhjYg"
+      ]
+    },
+    {
+      "text": "Median $165,625 a year; middle 50% between $139,350 and $196,575 (18 of 52 postings disclosed pay).",
+      "dimension": "pay",
+      "confidence": "Medium",
+      "posting_count": 18,
+      "sample_posting_ids": [
+        "MXp2ajUxS3VfMWwtbGVnZEFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZUzE0YkdKVVRVSk9ZMlZ6TkhCbGR6QnVVMnBqVlc1emJFWkZjbVJYU0VSbFRrdDRjRkZxYnpWRGVIQmhRV2RuVVRkelMwNVlaM2c1VVVaSFUzZFlNbHA0TFVWNWJVaERNVlZOYlVwWFFsZFJTa1prV2tJeVowZDVNM1l6YnkxUGNqZDBjMUpDUlhwVFN6RTBSVmQ2ZEVSVVpEZHZjRE5MVGpGc1RHSldaakkxVm05SmJUWVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSVptVmhjV2szVjJwSVdsOVJaMDVzT1VGM2JrNTFTV2gxVkdWUjpiMzJmODZkOQ",
+        "WFA3TklLOUxVTFdlZzA2WkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZbGswYm1ReFIyRmhTVVpSV2t0UVZsbDBTMWs1TUVobVkyczBPVFJrT0Y5NWRGUmtkRk5tWW0xa1YwdElWR1JOTUMxeFNrVmZhRk5zU1dKeFNGZzVTM0Z0UlROMlFtVmxTVzVJWDJwcVh6Um9aSFpvUTJwQlprRk9RVTFVY3paNGJXdHpaV1pyZEd0dExTMU1lRFZHZVRSc04zZFhYelY0VDNsNFEwaFNUWGhvYW1KU1VXUVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSVZqa3lOalpEVkZkaWRXaFNPRGwzZVhadVdFMXNMVUZIT0RWQjpjYjY2MWE1Zg",
+        "RFAzaENsVGJIQUFkMnFGc0FBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZV3BTUTE5M1FsbFFlVEJ5UjJocFVXbEVUSHBGTlVwcE15MVdaemx5ZG0xSFIxQkdOVjlPVUY5T09FNXVVRUZ6VUhoa1kzbFhhMHRDY0RVeWEwcDVXblpXUzJSbGVYVk1hRGhmU1ZGVGFGZFZhM1I0Y2pGdGFtMUpkSEI2YkdwaVJFRldiM0Z5VDNodU1YSk1MWHBVVG5kM1ZrNUtSV3hFYmxOelJYVlRlbWRzVDFaMlZsb1NGMlYxTkdWaExYbG5RelZFU210UVNWQnlUMmxhYjFGckdpSkJTRTR3UlRkSFNWSlJMVlJmZG05dmFsZG1NMFJxUms1UmRVNDNNMUl0Y2twQjpkYTNmMDU3Zg",
+        "VG42bW9mUUl2b0I0UjVuekFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZVk5MY0VOZldtSmhVRmhWVFRWaFUwdDNTbWR0TFV0cmFYZHhZbXcwYUhGSFMzQllVR1JxYm1GaGFuRkxTM3BzYkZWaE1XbHhZemxFVm5Bd1pIWktVMWR2U1hKT2VuQlhUbmxmTlRWbWIzaFFjRFY0VkZsbFNYUndNV0p5WDE5emJFSkZabVF4UkZSaVZuUjFSMFJCTUVOdmRYbzVURkEzTkVST2NESXpPRFV0Wm5kWlpIRVNGMlYxTkdWaExYbG5RelZFU210UVNWQnlUMmxhYjFGckdpSkJTRTR3UlRkR05HTlplR2h3TFdNNGRTMHhaa2RQV1VWbWVreHhRM2hMWTJkQjoyZDZlM2Y3OA",
+        "aDdtVE1OZ0JuZ3lJSjdpZ0FBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXVFZaYlhReE1XbGhWWE5PVURkblEzQnZkUzA0UTA5a1IxcDNTaTFPYUhBd01HcDVWM2xqV2xGNVdUZHRiVlZSZUVGUk1ERk1kbEJOY2pGeVRtUjVUSFZvZFMxblJVTlJWa2RoVjA1MlZEVjFURXczUXpGVlZUQlJNakpRZGkxelNFTkljVmx6T0RWeVJVOVVWbXA2WDBZMWJqbE5UMDVmVmtKS2NUZ3pZekUzYkdaRGFWQVNGMlYxTkdWaExYbG5RelZFU210UVNWQnlUMmxhYjFGckdpSkJTRTR3UlRkRlNGRk9NMGx3VEZkWlpGcDNUbXBoVW5GRk0yTkdNV0ZUY2pWUjphN2IzYzM3MQ"
+      ]
+    },
+    {
+      "text": "Java appears in 18 of 52 postings (35%), Python in 11 of 52 postings (21%), and TypeScript in 9 of 52 postings (17%).",
+      "dimension": "skills",
+      "confidence": "High",
+      "posting_count": 48,
+      "sample_posting_ids": [
+        "LU1zNGxLS3RORW1rUEVjZ0FBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZbGhKVVRJMmFqTnhTbWRpTW5GUWFIaHZaRFpCTkRGNWVWRXhRVmw2TWtOdGFUSk9OVU4xTjJsaWNtVTFPV3BZYzIxRlNGOXhNVlZsU2tKSWEyVXdTV2xsVjNWUVVWOXBURFJwUTA5elYyWlJiRnBTU1RkTWFGRmlYMVo0ZGxwc1oyaHBOMDU2VVcxbFNuZGxVREZwVG5aS1N6Sm1Ra3RVU0RaNVFuUm5OakpGVXpWVGEwUVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSWRXeFdaWFZOUlRaWk5WQjFlRzFDWWpOS2JVeHFiV1Z6WmtkUjo4OTJkODQ4Yg",
+        "MXp2ajUxS3VfMWwtbGVnZEFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZUzE0YkdKVVRVSk9ZMlZ6TkhCbGR6QnVVMnBqVlc1emJFWkZjbVJYU0VSbFRrdDRjRkZxYnpWRGVIQmhRV2RuVVRkelMwNVlaM2c1VVVaSFUzZFlNbHA0TFVWNWJVaERNVlZOYlVwWFFsZFJTa1prV2tJeVowZDVNM1l6YnkxUGNqZDBjMUpDUlhwVFN6RTBSVmQ2ZEVSVVpEZHZjRE5MVGpGc1RHSldaakkxVm05SmJUWVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSWRXeFdaWFZOUlRaWk5WQjFlRzFDWWpOS2JVeHFiV1Z6WmtkUjo4OTJkODQ4Yg",
+        "aDFYbXFXbkJFVU9SVFNGTkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXVEJyYm0wMkxYQXpOMVUxUTJKVlYzUmxPREJHYW5abU9GcE1NeTExY0Zoa2MwZGZOMTlrYlhwM2EwNURWbEJmVFZJMlVXOXBZMkZvYUZKSmIyWldhMWcyY0haVlFsUnpOVXBzWTJ0S2JIRjVMVzgzTVdOTlUzQmZPVU40VVdOT2NsSk9ZVFZVTmxNd1UwcEhXbDlKTFZGUmJUTklSMHhvTVcxS1lWWmpkM2xWWkdzek1Wa1NGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSGJHUm5hMnRHWW05Zk16VjVVSGN5T0UxV01GWlVaVVpvVlZKbjplYzM1ODM1Mw",
+        "cFBkMlJHaEJzdnlINXpXdkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZa1ptYzBadGFtbzNZbFpCYlhCWFNYWlFiamszTTBwaVFWZEtiRTlJWTNVNVpHY3dRV3hxY2tKMVNuUk5hMUJDTlRKUlVTMVlXbWx0UkdKVVVtNHpkazVvT1ZGRlQwdHhNMFJ2UlVwMmFFNUVNRU42YmtOaFpuUnhlSGxLWDNSSFZrOVRSMU01V0dSSk5ERkdhelo2WVRkSFgycEVSekptV21oMllsSk9UM3BSTlZoSVYxQVNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkSU5UTnpSWGszYkhFdE5IaFZTRUpzZDBsWWVqTjVhbDkxYUhkUjo5Mzk0ZTdhZQ",
+        "V2oyYmk1UmxjZ1ZBX3FETkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXbTVQTjJWUFgwZDVXV3hZVTNkWVh6VjZOMGh2TlRCNWRITkllamx5TTI0MFZEZFNkeTB0V0ZOQmNrVXpTbkpyVmtwNlQwSTRPWEkyVGpKMFNXWTNaSEV3YmpaWVkxWXRhRkk1Y0V0U1pYaFhNVmh4TUhKSVh6aHFNRzFVYUVkMmRURXpkSGhEZEdwNU0wRkhSSEpTZWtkRloxTlNMVlF4VDBnMFpWQllka1ptUjBVMmJtMFNGMDFQTUdWaE5sTnhSMGxQYlcxMGExQnBORVJQTUVGSkdpSkJTRTR3UlRkRmRtNTRhbVIxZFhoeWJtUTVTM0kzY0hWT04wdGhha3A2TUhSbjo4ZWZkYjgwZg"
+      ]
+    }
+  ],
+  "recommendations": {
+    "job_title": "Software Engineer",
+    "salary_band": {
+      "currency": "USD",
+      "period": "YEAR",
+      "low": 139350.0,
+      "high": 196575.0
+    },
+    "top_skills": [
+      "Java",
+      "Python",
+      "TypeScript",
+      "AWS",
+      "C++",
+      "CI/CD",
+      "Git",
+      "GO"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Competitive",
+    "reason": "Based on demand signals (such as employer competition, posting recency, and seniority asks), employer activity is brisk with solid posting recency and spread across multiple companies."
+  },
+  "run_notes": {
+    "location": "Austin, Texas",
+    "questions_asked": [
+      "Which engineering discipline are you hiring for (e.g., Software, Mechanical, Civil, Electrical)?",
+      "Are you targeting a specific metro area in Texas (such as Austin, Dallas, or Houston) or statewide/remote?"
+    ],
+    "answers": [
+      "software",
+      "austin"
+    ],
+    "postings_analysed": 52,
+    "fetch_attempts": 1,
+    "page_budget": 8,
+    "pages_used": 7,
+    "outlook_score": {
+      "volume_per_page": 8,
+      "employer_spread": 10,
+      "recency_urgency": 13,
+      "seniority_asks": 20,
+      "pay_premium": 0,
+      "thin_supply_after_broaden": 0,
+      "total": 51
+    },
+    "queries_run": [
+      "Query 'Software Engineer in Austin, Texas' (page 1, country=us, date_posted=month, cached=True) -> 10 postings",
+      "Query 'Software Developer in Austin, Texas' (page 2 via cursor, country=us, date_posted=month, cached=False) -> 7 postings",
+      "Query 'Full Stack Engineer in Austin, Texas' (page 2 via cursor, country=us, date_posted=month, cached=False) -> 8 postings",
+      "Query 'Back End Engineer in Austin, Texas' (country=us, date_posted=month) failed: JSearch HTTP 400",
+      "Query 'Software Engineer in Austin, Texas' (page 2 via cursor, country=us, date_posted=month, cached=True) -> 7 postings",
+      "Query 'Software Developer in Austin, Texas' (page 3 via cursor, country=us, date_posted=month, cached=False) -> 10 postings",
+      "Query 'Full Stack Engineer in Austin, Texas' (page 3 via cursor, country=us, date_posted=month, cached=False) -> 9 postings",
+      "Query 'Software Engineer in Austin, Texas' (page 3 via cursor, country=us, date_posted=month, cached=False) -> 7 postings",
+      "Query 'Software Developer in Austin, Texas' (page 4 via cursor, country=us, date_posted=month, cached=False) -> 10 postings",
+      "Query 'Full Stack Engineer in Austin, Texas' (page 4 via cursor, country=us, date_posted=month, cached=False) -> 9 postings"
+    ],
+    "assumptions": [
+      "Currency set to USD, the local currency for the US.",
+      "18 salary range(s) extracted from posting descriptions because structured salary fields were empty."
+    ],
+    "data_source": "JSearch /search-v2"
+  }
+}
