@@ -154,8 +154,8 @@ def _apply_saved_preferences(
     if updated.seniority is None and saved_prefs.get("seniority"):
         sen = str(saved_prefs["seniority"]).strip()
         updated.seniority = sen
-        assumptions.append(f"Using your saved preference: {sen} seniority.")
-        prefs_used.append(f"seniority: {sen}")
+        assumptions.append(f"Using your saved preference: {sen} level.")
+        prefs_used.append(f"seniority: {sen} level")
 
     if updated.remote is None and saved_prefs.get("remote") is not None:
         rem = bool(saved_prefs["remote"])

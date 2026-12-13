@@ -104,10 +104,10 @@ def test_preferences_saved_from_clarify_answer_and_loaded_for_same_user_only():
     res2 = graph.invoke(_initial_state("Data Analyst, Bangalore"), config=cfg_a2)
     assert res2["request"].seniority == "senior"
     assert res2["request"].remote is True
-    assert any("Using your saved preference: senior seniority." in a for a in res2["assumptions"])
+    assert any("Using your saved preference: senior level." in a for a in res2["assumptions"])
     assert any("Using your saved preference: remote roles." in a for a in res2["assumptions"])
     assert res2["brief"]["run_notes"]["preferences_used"] == [
-        "seniority: senior",
+        "seniority: senior level",
         "remote: remote roles",
     ]
     md2 = render_brief_markdown(res2["brief"])
