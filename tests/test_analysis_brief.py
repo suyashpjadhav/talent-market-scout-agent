@@ -4,7 +4,6 @@ from typing import Any
 
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
-from pydantic import ValidationError
 
 from agent.analysis.markdown import render_brief_markdown
 from agent.analysis.numbers import (
@@ -80,6 +79,18 @@ def test_salary_normalisation_and_edge_cases():
     assert res_one["compensation"]["median"] == 1200000.0
     assert res_one["compensation"]["p25"] == 1200000.0
     assert res_one["compensation"]["p75"] == 1200000.0
+
+    # Fractional midpoints round to whole currency units
+    res_frac = compute_numbers(
+        [
+            Posting(id="f1", title="DA", salary_min=175012, salary_max=175013, salary_period="YEAR", salary_currency="USD"),
+        ],
+        target_currency="USD",
+        now=now,
+    )
+    assert res_frac["compensation"]["median"] == 175012.0
+    assert res_frac["compensation"]["p25"] == 175012.0
+    assert res_frac["compensation"]["p75"] == 175012.0
 
 
 def test_skill_canonicalisation_and_dedupe():
@@ -168,6 +179,11 @@ def test_confidence_and_outlook_functions():
 
 def test_display_skill_names_acronyms():
     assert display_skill_name("cac") == "CAC"
+    assert display_skill_name("go") == "Go"
+    assert display_skill_name("rest apis") == "REST APIs"
+    assert display_skill_name("graphql") == "GraphQL"
+    assert display_skill_name("nosql") == "NoSQL"
+    assert display_skill_name("ci/cd") == "CI/CD"
     assert display_skill_name("gcp") == "GCP"
     assert display_skill_name("etl") == "ETL"
     assert display_skill_name("kpi") == "KPI"
@@ -507,3 +523,29 @@ def test_niche_broadened_low_count_is_hard_to_fill_and_notes_thin_evidence():
     reason = out["brief"]["hiring_outlook"]["reason"]
     assert "competition looks real" not in reason.lower()
     assert "thin" in reason.lower() or "low confidence" in reason.lower()
+
+
+def test_p25_p75_range_jargon_check_and_markdown_label():
+    from agent.nodes.write_brief import _find_jargon_violations
+    from agent.schemas import SalaryBand
+
+    bad_brief = MarketBrief(
+        summary="Salaries range from $149,350 to $211,150 per year.",
+        insights=[
+            Insight(text="Demand is steady.", dimension="demand", confidence="High", posting_count=34),
+            Insight(text="Pay range is $149,350 to $211,150.", dimension="pay", confidence="Medium", posting_count=11),
+            Insight(text="Java is top.", dimension="skills", confidence="High", posting_count=31),
+        ],
+        recommendations=Recommendations(
+            job_title="Software Engineer",
+            salary_band=SalaryBand(currency="USD", period="YEAR", low=149350.0, high=211150.0),
+            top_skills=["Java", "REST APIs"],
+        ),
+        hiring_outlook=HiringOutlook(label="Competitive", reason="Based on demand signals."),
+        run_notes=RunNotes(postings_analysed=34, fetch_attempts=1),
+    )
+    violations = _find_jargon_violations(bad_brief, comp={"postings_with_pay": 11, "p25": 149350.0, "p75": 211150.0})
+    assert any("range" in v for v in violations)
+
+    md = render_brief_markdown(bad_brief)
+    assert "**Suggested band (middle 50% of disclosed pay):** USD 149,350 – 211,150 per year" in md

@@ -1,4 +1,4 @@
-from typing import Any, Literal, Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -78,6 +78,7 @@ class Posting(BaseModel):
     salary_max: Optional[float] = None
     salary_period: Optional[str] = None
     salary_currency: Optional[str] = None
+    salary_source: Optional[Literal["structured", "text"]] = None
     is_remote: Optional[bool] = None
     description: str = ""
     qualifications: list[str] = Field(default_factory=list)

@@ -14,14 +14,10 @@ from agent.nodes.fetch_postings import (
     fetch_postings_node,
 )
 from agent.schemas import (
-    HiringOutlook,
     HiringRequest,
-    Insight,
     IntakeResult,
     MarketBrief,
     Posting,
-    Recommendations,
-    RunNotes,
     SearchPlan,
 )
 from agent.tools.jsearch import (
@@ -228,8 +224,8 @@ def test_fetch_postings_node_tool_loop_with_fake_llm(tmp_path):
 
     assert len(out["postings"]) == 10
     assert out["fetch_attempts"] == 1
-    assert out["pages_used"] == 1
-    assert len(out["run_notes"]) == 1
+    assert out["pages_used"] == 2
+    assert len(out["run_notes"]) == 2
 
 
 def test_jsearch_429_then_success(tmp_path, monkeypatch):
@@ -338,6 +334,93 @@ def test_jsearch_down_completely_produces_brief(tmp_path, monkeypatch):
     assert all(ins["confidence"] == "Low" for ins in brief["insights"])
     assert all("could not be assessed" in ins["text"] for ins in brief["insights"])
     assert any("failed:" in q for q in brief["run_notes"]["queries_run"])
+
+
+def test_fetch_postings_continues_after_early_model_stop(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    sample_payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    call_idx = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        call_idx["n"] += 1
+        # Give distinct IDs per call so dedupe keeps them all
+        jobs = []
+        for idx, raw_job in enumerate(sample_payload["data"]["jobs"]):
+            j = dict(raw_job)
+            j["job_id"] = f"job-{call_idx['n']}-{idx}"
+            j["employer_name"] = f"Employer {call_idx['n']}-{idx}"
+            jobs.append(j)
+        return httpx.Response(200, json={"data": {"jobs": jobs, "cursor": f"cur-{call_idx['n']}"}})
+
+    client = JSearchClient(
+        max_pages=4,
+        cache_dir=tmp_path,
+        offline=False,
+        transport=httpx.MockTransport(handler),
+    )
+
+    step = {"n": 0}
+
+    class EarlyStopLLM:
+        def bind_tools(self, _tools):
+            def _invoke(_msgs):
+                step["n"] += 1
+                if step["n"] == 1:
+                    return AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "search_jobs",
+                                "args": {"query": "data analyst in bangalore", "country": "in", "num_pages": 1},
+                                "id": "c1",
+                            }
+                        ],
+                    )
+                return AIMessage(content="Done early.", tool_calls=[])
+
+            return RunnableLambda(_invoke)
+
+    state = {
+        "request": HiringRequest(role="Data Analyst", location="Bangalore", country_code="in"),
+        "search_plan": {
+            "title_variants": ["Data Analyst", "BI Analyst"],
+            "location": "Bangalore",
+            "country_code": "in",
+            "date_posted": "month",
+            "target_postings": 25,
+            "max_pages": 4,
+        },
+        "postings": [],
+        "fetch_attempts": 0,
+        "pages_used": 0,
+    }
+    out = fetch_postings_node(state, llm=EarlyStopLLM(), jsearch_client=client)
+    assert len(out["postings"]) >= 25
+    assert out["pages_used"] == 3
+
+
+def test_query_log_page_labels_per_query_and_ignores_foreign_cursor(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    sample_payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    idx = {"n": 0}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        idx["n"] += 1
+        return httpx.Response(200, json={"data": {"jobs": sample_payload["data"]["jobs"][:2], "cursor": f"c{idx['n']}"}})
+
+    client = JSearchClient(max_pages=5, cache_dir=tmp_path, offline=False, transport=httpx.MockTransport(handler))
+    qlog: list[dict[str, Any]] = []
+    tool = make_search_jobs_tool(client, query_log=qlog)
+
+    tool.invoke({"query": "software engineer in austin", "country": "us", "num_pages": 1})
+    tool.invoke({"query": "software engineer in austin", "country": "us", "num_pages": 1, "cursor": "c1"})
+    # Passing c1/c2 to a brand-new query must still log page 1 and not reuse the foreign cursor
+    tool.invoke({"query": "software developer in austin", "country": "us", "num_pages": 1, "cursor": "c2"})
+    tool.invoke({"query": "software developer in austin", "country": "us", "num_pages": 1, "cursor": "c3"})
+
+    assert [e["page_label"] for e in qlog] == ["1", "2 via cursor", "1", "2 via cursor"]
+    assert qlog[2]["cursor"] == ""
+    assert qlog[3]["cursor"] == "c3"
 
 
 def test_all_queries_failed_offline_cache_miss_returns_placeholder(tmp_path):
