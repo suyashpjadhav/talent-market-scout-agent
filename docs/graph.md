@@ -47,7 +47,7 @@ graph TD;
 - `clarify`: Pauses the graph via `interrupt({"type": "clarify", "questions": ...})` and appends the returned answers to `qa_log`.
 - `plan_search`: Builds a `SearchPlan` (2 to 4 title variants, location, `country_code`, `date_posted`, `target_postings`, `max_pages` capped by `MAX_PAGES_PER_RUN`).
 - `approve_plan`: Pauses via `interrupt({"type": "plan_approval", "plan": ...})` so the user can approve or edit the search plan. Invalid edits fall back to the original plan and record an assumption.
-- `fetch_postings`: Runs a tool-calling loop with the `search_jobs` `@tool` bound to the model, deduplicating postings by ID and employer/title, filtering for relevance, and stopping when `target_postings` or the page budget is reached.
+- `fetch_postings`: Runs a tool-calling loop with the `search_jobs` `@tool` bound to the model, deduplicating postings by job id and by `(title, employer, city)`, filtering for relevance, and stopping when `target_postings` or the page budget is reached.
 - `broaden`: Expands the `SearchPlan` when too few postings are found (widening `date_posted` to `"all"`, adding fallback title variants, or stepping location up to state/country).
 - `fan_out_skills`: Pass-through barrier node that triggers `route_skill_batches`.
 - `extract_skills`: Runs in parallel over 20-posting batches to extract structured technical skills from posting descriptions and qualifications.
@@ -58,7 +58,7 @@ graph TD;
 
 1. **Clarify or skip (`route_after_intake`)**: Routes to `clarify` if `is_clear` is `False` and `clarification_round < 2`. Otherwise routes to `plan_search` (applying deterministic defaults if the 2-round cap was reached).
 2. **Approve plan (`route_after_plan_search`)**: Routes to `approve_plan` when `configurable.require_plan_approval` is `True` (default in the FastAPI backend and `run.py --approve-plan`), or skips straight to `fetch_postings` when `False`.
-3. **Enough postings or broaden (`route_after_fetch`)**: Routes to `broaden` when `len(postings) < 10` (`MIN_POSTINGS`) and `fetch_attempts < 3` (at most 2 broaden retries). Otherwise routes to `fan_out_skills`.
+3. **Enough postings or broaden (`route_after_fetch`)**: Routes to `broaden` when `len(postings) < 15` (`MIN_POSTINGS`) and `fetch_attempts < 3` (at most 2 broaden retries). Otherwise routes to `fan_out_skills`.
 
 ## `Send` Fan-Out (`route_skill_batches`)
 
