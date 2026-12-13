@@ -1,0 +1,96 @@
+{
+  "summary": "In a sample of 2 postings fetched (page budget 8), demand is thin with all 2 postings posted within the last 30 days and none disclosing salary information. Top skills include Proteomics and Simulation Modelling. Based on demand signals, the hiring outlook is Hard to fill.",
+  "insights": [
+    {
+      "text": "Based on a sample of 2 postings fetched (page budget 8), demand is limited to 2 postings from 2 distinct employers, all posted within the last 30 days and 0 posted within the last 7 days.",
+      "dimension": "demand",
+      "confidence": "Low",
+      "posting_count": 2,
+      "sample_posting_ids": [
+        "N0ZNZTNwa0tKNnJ2Y0VaTUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXbU5YZUY5Q1VXeEpNVFZZUzFGaVVESmtTMmRhZVhneVVIVjRiakZ0TTBSbVZEaHlZVFl3V0ZBd1lsQlROVXB2ZW1rMmNuTkpWbTFuTlVSWGJHSnBUbnBMWVZORlpITTJiMHBRVUMxemJGQTFabWRxU0d0WmEycEhVMWw1T0ZwdVdHdElTSFpOVEZkNGVtWkRkMWRITVRaVFpsZFdNRUp5V0VkS01IbFlRazAyUzIxNU5ITVNGME5QWTJWaE5tMUNURmxwTlcxMGExQTRPSGxUTkVGRkdpSkJTRTR3UlRkR01HVm1MVEYzVlhRd1pYRm1TREo1V0ZBNVdFbGtWR2N4TFdGMzo3OWViNGU0ZA",
+        "S2JQazJCVzJkdi1paGo2MEFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXWFZzUkhkQ01WcHVUM0JDV1hsdlgwTlhlVlpqTm1sUlNERk1aamRKVDFKWU16RnVlR2xYVUROd1prRXhaMEUxYzFrME5VRlZPVk5HYWtwNE4wbDJYemRvY0VOVFppMWlXVkJVU0U5UWVtOXpUM0JsVGw5R2VHOUtlbUZOY1ZkVlRsVm9NM1J6UVMxdFN6RXRPVWwzZEVkSloyVXhkM0F3VjNSeVNWSnNkamR1ZHpsb01qZ1NGMFV0WTJWaE9IVnJUamxsTkhGMGMxQTRjRXg0WjFGWkdpSkJTRTR3UlRkRmJqUmtWRUZoV2tsRVlXaGZVbXRuTTFZemFsODNNakkwVEZGUjphZjY4MDE5MQ"
+      ]
+    },
+    {
+      "text": "None of the 2 postings disclosed a salary, so no pay band can be given.",
+      "dimension": "pay",
+      "confidence": "Low",
+      "posting_count": 0,
+      "sample_posting_ids": []
+    },
+    {
+      "text": "In a sample of 2 postings fetched (page budget 8), Proteomics and Simulation Modelling appear in 2 of 2 postings (100%), while Bioinformatics, Chromatography, Ecology Surveying, Laboratory Automation, Molecular Docking, Nuclear Magnetic Resonance, Sample Logging, and Satellite Imaging appear in 1 of 2 postings (50%).",
+      "dimension": "skills",
+      "confidence": "Low",
+      "posting_count": 2,
+      "sample_posting_ids": [
+        "N0ZNZTNwa0tKNnJ2Y0VaTUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXbU5YZUY5Q1VXeEpNVFZZUzFGaVVESmtTMmRhZVhneVVIVjRiakZ0TTBSbVZEaHlZVFl3V0ZBd1lsQlROVXB2ZW1rMmNuTkpWbTFuTlVSWGJHSnBUbnBMWVZORlpITTJiMHBRVUMxemJGQTFabWRxU0d0WmEycEhVMWw1T0ZwdVdHdElTSFpOVEZkNGVtWkRkMWRITVRaVFpsZFdNRUp5V0VkS01IbFlRazAyUzIxNU5ITVNGME5QWTJWaE5tMUNURmxwTlcxMGExQTRPSGxUTkVGRkdpSkJTRTR3UlRkR01HVm1MVEYzVlhRd1pYRm1TREo1V0ZBNVdFbGtWR2N4TFdGMzo3OWViNGU0ZA",
+        "S2JQazJCVzJkdi1paGo2MEFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXWFZzUkhkQ01WcHVUM0JDV1hsdlgwTlhlVlpqTm1sUlNERk1aamRKVDFKWU16RnVlR2xYVUROd1prRXhaMEUxYzFrME5VRlZPVk5HYWtwNE4wbDJYemRvY0VOVFppMWlXVkJVU0U5UWVtOXpUM0JsVGw5R2VHOUtlbUZOY1ZkVlRsVm9NM1J6UVMxdFN6RXRPVWwzZEVkSloyVXhkM0F3VjNSeVNWSnNkamR1ZHpsb01qZ1NGMFV0WTJWaE9IVnJUamxsTkhGMGMxQTRjRXg0WjFGWkdpSkJTRTR3UlRkRmJqUmtWRUZoV2tsRVlXaGZVbXRuTTFZemFsODNNakkwVEZGUjphZjY4MDE5MQ"
+      ]
+    }
+  ],
+  "recommendations": {
+    "job_title": "Marine Biologist",
+    "salary_band": null,
+    "top_skills": [
+      "Proteomics",
+      "Simulation Modelling",
+      "Bioinformatics",
+      "Chromatography",
+      "Ecology Surveying",
+      "Laboratory Automation",
+      "Molecular Docking",
+      "Nuclear Magnetic Resonance"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Hard to fill",
+    "reason": "Based on demand signals (such as employer competition, posting recency, and seniority asks), the evidence is thin (Low confidence) with fewer than 10 postings, indicating that local supply looks scarce."
+  },
+  "run_notes": {
+    "location": "Shimla",
+    "questions_asked": [
+      "Shimla is a landlocked mountain region; are you looking for a Marine Biologist based in Shimla or a different coastal location?",
+      "What seniority level are you looking for (e.g., junior, mid-level, senior, lead)?",
+      "Is this role remote, or does the candidate need to be based in Shimla?"
+    ],
+    "answers": [
+      "Shimla",
+      "any",
+      "onsite"
+    ],
+    "postings_analysed": 2,
+    "fetch_attempts": 3,
+    "page_budget": 8,
+    "pages_used": 8,
+    "outlook_score": {
+      "volume_per_page": 0,
+      "employer_spread": 1,
+      "recency_urgency": 10,
+      "seniority_asks": 0,
+      "pay_premium": 0,
+      "thin_supply_after_broaden": 70,
+      "total": 81
+    },
+    "queries_run": [
+      "Query 'Marine Biologist in Shimla' (page 1, country=in, date_posted=month, cached=False) -> 1 postings",
+      "Query 'Aquatic Biologist in Shimla' (page 1, country=in, date_posted=month, cached=False) -> 0 postings",
+      "Query 'Marine Scientist in Shimla' (page 1, country=in, date_posted=month, cached=False) -> 0 postings",
+      "Query 'Oceanographer in Shimla' (page 1, country=in, date_posted=month, cached=False) -> 1 postings",
+      "Query 'Marine Biologist in Shimla' (page 1, country=in, date_posted=all, cached=False) -> 0 postings",
+      "Query 'Aquatic Biologist in Shimla' (page 1, country=in, date_posted=all, cached=False) -> 0 postings",
+      "Query 'Marine Scientist in Shimla' (page 1, country=in, date_posted=all, cached=False) -> 0 postings",
+      "Query 'Oceanographer in Shimla' (page 1, country=in, date_posted=all, cached=False) -> 1 postings",
+      "Fetch skipped: live page budget already exhausted."
+    ],
+    "assumptions": [
+      "Seniority not specified; results will include all experience levels.",
+      "Currency set to INR, the local currency for India.",
+      "Added broader title variants: Senior Marine Biologist, Associate Marine Biologist.",
+      "Widened date_posted from 'month' to 'all'.",
+      "Widened location from 'Shimla' to 'India'.",
+      "only 2 relevant postings found"
+    ],
+    "data_source": "JSearch /search-v2"
+  }
+}

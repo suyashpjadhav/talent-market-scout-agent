@@ -1,0 +1,84 @@
+{
+  "summary": "In a sample of 17 postings fetched (page budget 8), demand for Data Analyst roles in Bangalore shows moderate activity with 9 postings posted within the last 7 days and all 17 posted within the last 30 days. No salaries were disclosed across the sample, while SQL (8 postings) and Power BI (5 postings) emerge as the leading technical skills. These demand signals align with a Competitive hiring outlook.",
+  "insights": [
+    {
+      "text": "Analysis of a sample of 17 postings fetched (page budget 8) shows 9 postings posted within the last 7 days and 17 posted within the last 30 days across 16 distinct employers, reflecting active recruitment.",
+      "dimension": "demand",
+      "confidence": "Medium",
+      "posting_count": 17,
+      "sample_posting_ids": [
+        "bkJXRnFpTXN5SlBreXhVeUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZV0pqY0dSSldtWm5ORU5vZG5GMlQxcEhUa1ZMVDAxV1UzRndOelJzWDNJNGNtOU5iakF4Y0V0MVVrWkVkMWhFWDNKUVVYRlVNSFF3TlV4VlltazRPSGR1UWpBMlZ6RXdhMDVyVkRSWVRYaHhORFpoUkdaTlYwTXhTbXBTWVhSSmVETTFjekZCUkY5RFNHdzNaM2xUU1hONVptZG1XRGR1U0c5QmMyOUhSamd0Y1ZWbloxWVNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkSVJHdENObEZSYmpCMFgwUllURnBRVm5kak1YWlNPVlpNUWpSbjozNTQwYmJiNQ",
+        "dEQ1eF8xUlJOazFFck9ocEFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZbWgwUW1kZmNXSTVRa1p2U2pObFlqUnhPVjltTVZWWmJXTnVSVk5JTlZoNFNHeGlWSEpGT0RSa2VsSmtSVEI2U1cxeFREUXhkMFZtZERBd2NGVlJhbUpFUjJKR2VrMWhXazExYm1Kd1ZteGpka2htT1dWdFpIZGlTMmhhVFROWmVsaG1TWEJYVnpocFFUSllORzlGZFhGcVlXMUZWRWR3V0ZCRFMwaE9ObXRFUTI5MFZXZ1NGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkSVRqVmhTM290ZFUxNVVsSlpiV294ZUVOTFVsRTFhMUZZYmxOQjpiZjllM2QzZA",
+        "WGRyRnB1UzMwNUpSeW9XVkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXbFp0YmxaTWNWQmFXV2c0YUc4MmFHWjZjM1owYUMxSGRFVjZhWE50VEVaVWRIRXpTelJxTURsaVltUnhUMnBRVFhoVFdGcGZjRmhGWjI5c1Z6TTJhVTVxUTFsUmJ6UkJaVGhMVjJWbmEzZDVaMkl6V25sRlQySTFlbVpsV0hwc2FWaHpla3h2WjFoVlVFOWtiRTEzYzBKWFp6UmFMWFJoVGtkbVFXNVZYMWhOZVVVNWFEUVNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkRloxY3dUMHRHUjFWQlFUUmlWSG8yTkhoak5EbFJVV3AwYUZoUjpiNTE3MDlhOQ",
+        "Q2hUS0tBNjhBc0RDRDU4WkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZVEl3YzJGdGNXeEpTMnRsZG5waU0wNVhPV1V4WmxwT1VqYzRaMVY2TjJaWVVXNUlSVmhrVjBOWlNEWXhZVkJGZWpaNGQzWkxTR2hHZWpscVJHWllZWFF4UVVONU1HdGlXVXhWUkRRd2FEVm1SeTFuWmxGck1ITlpZVkY0VTNocWR6Rkpia2d4UkU5b2JURjJNbFkzU0U1cVdsUjFjR0prU2xKbmRtWm5XVGswU21oMWExTVNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkR2VtWlJXREp0VUV0akxWUlRNakpTWmxWeldFSjZTRlJXWVVGUjpjM2I4ODhlOQ",
+        "SmlydzQ1Tm1nZHJnb3hzSUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXVEUxUTNCcVVFZGlWMlpsT1RFelVsUjZMVGRvVmpadmRYWlFORUZDTUhaVE9YWXRjbkJIWjBWcWN6RkZaM0p1VjB4aGVVUjFTMWRLY1hSQ1YyOURSbkZYVDJKMU9WSmFOWEJWUzJGeWRVRklZM0puVTNWSU1GazBPRnBUZW5NNU5UYzRNa1l0Y0dSVVpFSkdZWGxyZVMxRVYxTTVORzEwTldSQmVFMWFXWFpHU2pabWJsQVNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkRlprTXpTMHQ2YWt4eFdXNURXVkJEZEhvNU1FVnJUV1o2Uld4bjo1MDVmOTUyOQ"
+      ]
+    },
+    {
+      "text": "None of the 17 postings disclosed a salary, so no pay band can be given.",
+      "dimension": "pay",
+      "confidence": "Low",
+      "posting_count": 0,
+      "sample_posting_ids": []
+    },
+    {
+      "text": "Skills are cited across 15 of the 17 postings, led by SQL appearing in 8 postings (47%) and Power BI in 5 postings (29%).",
+      "dimension": "skills",
+      "confidence": "Medium",
+      "posting_count": 15,
+      "sample_posting_ids": [
+        "Q2hUS0tBNjhBc0RDRDU4WkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZVEl3YzJGdGNXeEpTMnRsZG5waU0wNVhPV1V4WmxwT1VqYzRaMVY2TjJaWVVXNUlSVmhrVjBOWlNEWXhZVkJGZWpaNGQzWkxTR2hHZWpscVJHWllZWFF4UVVONU1HdGlXVXhWUkRRd2FEVm1SeTFuWmxGck1ITlpZVkY0VTNocWR6Rkpia2d4UkU5b2JURjJNbFkzU0U1cVdsUjFjR0prU2xKbmRtWm5XVGswU21oMWExTVNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkR2VtWlJXREp0VUV0akxWUlRNakpTWmxWeldFSjZTRlJXWVVGUjpjM2I4ODhlOQ",
+        "SmlydzQ1Tm1nZHJnb3hzSUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXVEUxUTNCcVVFZGlWMlpsT1RFelVsUjZMVGRvVmpadmRYWlFORUZDTUhaVE9YWXRjbkJIWjBWcWN6RkZaM0p1VjB4aGVVUjFTMWRLY1hSQ1YyOURSbkZYVDJKMU9WSmFOWEJWUzJGeWRVRklZM0puVTNWSU1GazBPRnBUZW5NNU5UYzRNa1l0Y0dSVVpFSkdZWGxyZVMxRVYxTTVORzEwTldSQmVFMWFXWFpHU2pabWJsQVNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkRlprTXpTMHQ2YWt4eFdXNURXVkJEZEhvNU1FVnJUV1o2Uld4bjo1MDVmOTUyOQ",
+        "QVFPV09heEdCRXNCSFU1MEFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZVEpRWmtZMmIxZFBWMjFCZDNabFRVVjZZazB4ZGtkS09WaExXblpPVFRKNGMxQlRhalE1VUhZM1JqY3RabHB6VUhGRWFXeE1UbWx4TmxwcmVVeExla3RVUkhKTFVrTlRhR28yTkRCWVUxZGFZekk0T0UxWVdqRnFXSEZsTXpacE9YaG1kWFZKVkdZeE5tdFJjMHBIV2s0NWQwcGFXalpOUlhkd2RsODRjMFpEYVdGU01Gb1NGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkSU1VTktNR0ZQWW1WeVdsUlNkVUpTYVRGRU1UUm5Xa3R4Vkd4bjpmYWZiY2JlOA",
+        "WDRuUjVqdGRSQnJxbXlkTkFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXVFYxWWtSMFpWSTBaVnBoYVhOWVkzRXdhazFmVWsxbmIwOTBVRGRyWVRNdGJqbFFZbWsxY2xGVmFUTm9SVzVLVHpCVlQwOXhMVGh5UkVOMU5HbExhRzVOY2pKMmMzWXpkV1JWVjJsRWNHRktNMjlxWjBGbGRUUndSbmhtV25kdmJrY3djRUpSTm1ab1pVaHlNV1JTUTFObGRrTk9jSGxRWVRCU1kxbFlNVTVtUTBNdFl5MFNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkRk5UZENWR1kyV1RRME0ycG9UelJ0UVZOTU5HeGxjSEJwWVRoQjplMDU3Zjc4Zg",
+        "RGNNSV9pTjM2dXF0RXd0SUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxXVVpIVlc1U1FVcGplSFJSVEVWTFpXcFRNRUp2UTBaeFVXVjNha3hCU3psUVZXNDBNemRWVlhrd2FHSmlSVXBQV1VwMUxXUmZiSHBtWkdsbU5EaE5RbmxoYWpsclRuUlBSSG94VjJnMlIxaExhSEpIWDBKVk1VcHZaMEp1Y0c0eVNGUjZiRXBhVm1wS1JIRjNkVlZQVTNneFJXSm9jelZoY2taUWFGcGpSVnAxUVZsTmFsWVNGMlJqYzJWaE9FaFBRWFJMYmpWT2IxQnNPV0pyWjFGWkdpSkJTRTR3UlRkRk5VbFNNVmxKVUVoblNrdGZlV1ZoVVhGdlJVODBSWFpYYmxKMzoyMDI3ZDA4YQ"
+      ]
+    }
+  ],
+  "recommendations": {
+    "job_title": "Data Analyst",
+    "salary_band": null,
+    "top_skills": [
+      "SQL",
+      "Power BI",
+      "Python",
+      "AI",
+      "APIs",
+      "AWS",
+      "Azure",
+      "ERP"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Competitive",
+    "reason": "Based on demand signals such as employer competition, posting recency, and seniority asks, employer activity is strong with high posting recency across multiple companies."
+  },
+  "run_notes": {
+    "location": "Bangalore",
+    "questions_asked": [],
+    "answers": [],
+    "postings_analysed": 17,
+    "fetch_attempts": 1,
+    "page_budget": 8,
+    "pages_used": 0,
+    "outlook_score": {
+      "volume_per_page": 6,
+      "employer_spread": 6,
+      "recency_urgency": 15,
+      "seniority_asks": 16,
+      "pay_premium": 0,
+      "thin_supply_after_broaden": 0,
+      "total": 43
+    },
+    "queries_run": [
+      "Query 'Data Analyst in Bangalore' (page 1, country=in, date_posted=month, cached=True) -> 10 postings",
+      "Query 'Data Analyst in Bangalore' (page 2 via cursor, country=in, date_posted=month, cached=True) -> 8 postings",
+      "Query 'Business Intelligence Analyst in Bangalore' (country=in, date_posted=month) failed: JSEARCH_OFFLINE=true and no cached response for query='Business Intelligence Analyst in Bangalore'.",
+      "Query 'Product Data Analyst in Bangalore' (country=in, date_posted=month) failed: JSEARCH_OFFLINE=true and no cached response for query='Product Data Analyst in Bangalore'."
+    ],
+    "assumptions": [
+      "Currency set to INR, the local currency for India."
+    ],
+    "data_source": "JSearch /search-v2"
+  }
+}
