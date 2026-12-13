@@ -38,6 +38,13 @@ def test_health_endpoint():
         jsearch_client=_offline_client(),
     )
     client = TestClient(app)
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert root_resp.json() == {
+        "name": "Talent Market Scout API",
+        "health": "/health",
+        "docs": "/docs",
+    }
     resp = client.get("/health")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}

@@ -263,6 +263,14 @@ def create_app(llm: Any = None, jsearch_client: Any = None, store: Any = None) -
                     runs[thread_id]["interrupt"] = None
                     runs[thread_id]["error"] = "Run failed due to an unexpected error."
 
+    @app.get("/")
+    def root() -> dict[str, str]:
+        return {
+            "name": "Talent Market Scout API",
+            "health": "/health",
+            "docs": "/docs",
+        }
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
