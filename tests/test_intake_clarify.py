@@ -1,22 +1,42 @@
 import warnings
 from typing import Any
 
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
 from agent.graph import build_graph, route_after_intake
-from agent.schemas import HiringRequest, IntakeResult
+from agent.schemas import HiringRequest, IntakeResult, SearchPlan
+from agent.tools.jsearch import JSearchClient
 
 
 class FakeStructuredLLM:
-    """Fake chat model supporting .with_structured_output() for offline tests."""
+    """Fake chat model supporting .with_structured_output() and .bind_tools() for offline tests."""
 
     def __init__(self, responder):
         self._responder = responder
 
-    def with_structured_output(self, schema: Any):
+    def with_structured_output(self, schema: Any, **_kwargs: Any):
+        if schema is SearchPlan:
+            def _plan(_prompt_value):
+                return SearchPlan(
+                    title_variants=["Data Analyst", "BI Analyst"],
+                    location="Bangalore",
+                    country_code="in",
+                    date_posted="month",
+                    target_postings=40,
+                    max_pages=1,
+                )
+            return RunnableLambda(_plan)
         return RunnableLambda(self._responder)
+
+    def bind_tools(self, _tools: Any):
+        return RunnableLambda(lambda _msgs: AIMessage(content="done", tool_calls=[]))
+
+
+def _offline_client() -> JSearchClient:
+    return JSearchClient(max_pages=0, offline=True)
 
 
 def test_route_after_intake_clear():
@@ -45,7 +65,7 @@ def test_clear_request_skips_clarification():
             questions=[],
         )
 
-    graph = build_graph(llm=FakeStructuredLLM(responder), checkpointer=MemorySaver())
+    graph = build_graph(llm=FakeStructuredLLM(responder), checkpointer=MemorySaver(), jsearch_client=_offline_client())
     config = {"configurable": {"thread_id": "test-clear"}}
     result = graph.invoke(
         {"raw_request": "Data Analyst, Bangalore", "clarification_round": 0},
@@ -77,7 +97,7 @@ def test_single_round_clarification_resolves():
             questions=[],
         )
 
-    graph = build_graph(llm=FakeStructuredLLM(responder), checkpointer=MemorySaver())
+    graph = build_graph(llm=FakeStructuredLLM(responder), checkpointer=MemorySaver(), jsearch_client=_offline_client())
     config = {"configurable": {"thread_id": "test-1-round"}}
 
     first = graph.invoke(
@@ -107,7 +127,7 @@ def test_two_round_clarification_cap_applies_defaults():
             questions=[] if calls["count"] >= 3 else ["Which discipline?", "Which city?"],
         )
 
-    graph = build_graph(llm=FakeStructuredLLM(always_vague), checkpointer=MemorySaver())
+    graph = build_graph(llm=FakeStructuredLLM(always_vague), checkpointer=MemorySaver(), jsearch_client=_offline_client())
     config = {"configurable": {"thread_id": "test-cap"}}
 
     r1 = graph.invoke(
@@ -161,7 +181,7 @@ def test_round_two_prompt_includes_unresolved_fields_only():
             questions=[],
         )
 
-    graph = build_graph(llm=FakeStructuredLLM(responder), checkpointer=MemorySaver())
+    graph = build_graph(llm=FakeStructuredLLM(responder), checkpointer=MemorySaver(), jsearch_client=_offline_client())
     config = {"configurable": {"thread_id": "test-unresolved-round2"}}
 
     r1 = graph.invoke(
@@ -196,7 +216,7 @@ def test_strict_msgpack_pause_and_resume(monkeypatch):
             questions=[],
         )
 
-    graph = build_graph(llm=FakeStructuredLLM(responder))
+    graph = build_graph(llm=FakeStructuredLLM(responder), jsearch_client=_offline_client())
     config = {"configurable": {"thread_id": "test-strict-msgpack"}}
 
     with warnings.catch_warnings(record=True) as caught:
