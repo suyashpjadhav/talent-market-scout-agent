@@ -7,7 +7,7 @@ from agent.schemas import SkillBatchResult
 from agent.state import AgentState
 
 SKILL_BATCH_SIZE = 20
-_MAX_DESC_CHARS = 1500
+_MAX_DESC_CHARS = 3000
 
 
 def extract_skills_node(state: AgentState | dict[str, Any], llm: Any = None) -> dict[str, Any]:
