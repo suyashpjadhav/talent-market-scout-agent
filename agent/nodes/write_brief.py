@@ -20,14 +20,27 @@ from agent.tools.jsearch import _max_pages_per_run
 
 _SNAKE_CASE_RE = re.compile(r"\b[a-z]+_[a-z0-9_]+\b")
 _RAW_DECIMAL_RE = re.compile(r"\b0\.\d+\b")
+_RANGE_WORD_RE = re.compile(r"\b(?:range|ranges|ranging)\b", re.IGNORECASE)
 
 
-def _find_jargon_violations(brief: MarketBrief) -> list[str]:
+def _find_jargon_violations(
+    brief: MarketBrief,
+    comp: dict[str, Any] | None = None,
+) -> list[str]:
     texts = [brief.summary, brief.hiring_outlook.reason, *(ins.text for ins in brief.insights)]
     violations: list[str] = []
+    band_strs: list[str] = []
+    if comp and comp.get("postings_with_pay", 0) > 0:
+        for key in ("p25", "p75"):
+            val = comp.get(key)
+            if val is not None:
+                band_strs.append(f"{val:,.0f}")
+                band_strs.append(f"{int(round(val))}")
     for txt in texts:
         violations.extend(_SNAKE_CASE_RE.findall(txt))
         violations.extend(_RAW_DECIMAL_RE.findall(txt))
+        if band_strs and _RANGE_WORD_RE.search(txt) and any(b in txt for b in band_strs):
+            violations.append("range (use 'middle 50%' for p25-p75)")
     return list(dict.fromkeys(violations))
 
 
@@ -70,14 +83,15 @@ def _build_computed_insights(
             phrase in draft_pay.lower()
             for phrase in ("none of the", "no salary", "no pay", "disclosed a salary, so no")
         )
-        if draft_pay and not contradicts_pay:
+        uses_range = bool(_RANGE_WORD_RE.search(draft_pay))
+        missing_middle50 = "middle 50%" not in draft_pay.lower()
+        if draft_pay and not contradicts_pay and not uses_range and not missing_middle50:
             pay_text = draft_pay
         else:
-            pct = round(comp["disclosure_rate"] * 100)
             pay_text = (
-                f"{comp['postings_with_pay']} of {total} postings disclosed pay ({pct}%), "
-                f"with an annualized median of {comp['currency']} {comp['median']:,.0f} "
-                f"(middle 50%: {comp['currency']} {comp['p25']:,.0f}–{comp['p75']:,.0f})."
+                f"Median {comp['currency']} {comp['median']:,.0f} a year; "
+                f"middle 50% between {comp['currency']} {comp['p25']:,.0f} and {comp['currency']} {comp['p75']:,.0f} "
+                f"({comp['postings_with_pay']} of {total} postings disclosed pay)."
             )
 
     if top_skills_list:
@@ -277,14 +291,15 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
         llm=llm,
     )
 
-    violations = _find_jargon_violations(draft)
+    violations = _find_jargon_violations(draft, comp=comp)
     if violations:
         retry_inputs = {
             **prompt_inputs,
             "extra_instruction": (
-                "CORRECTION REQUIRED: Your previous draft contained forbidden technical identifiers or raw decimals: "
-                f"{', '.join(violations)}. Rewrite in plain English with NO snake_case identifiers and NO raw "
-                "decimals like 0.2059 (use rounded whole percentages like 21%)."
+                "CORRECTION REQUIRED: Your previous draft contained forbidden terms or decimals: "
+                f"{', '.join(violations)}. Rewrite in plain English with NO snake_case identifiers, NO raw "
+                "decimals like 0.2059 (use rounded whole percentages like 21%), and NEVER call p25-p75 a 'range' "
+                "(state the median and 'middle 50%')."
             ),
         }
         draft = invoke_structured(

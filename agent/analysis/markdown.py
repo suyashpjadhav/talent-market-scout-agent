@@ -39,12 +39,15 @@ def render_brief_markdown(brief: MarketBrief | dict[str, Any]) -> str:
     lines.extend(["", "## Recommendations", f"- **Job Title:** {b.recommendations.job_title}"])
     if b.recommendations.salary_band is not None:
         sb = b.recommendations.salary_band
+        period_label = {"YEAR": "per year", "MONTH": "per month", "HOUR": "per hour"}.get(
+            sb.period.upper(), f"per {sb.period.lower()}"
+        )
         lines.append(
-            f"- **Salary Band (Annual):** "
-            f"{_format_money(sb.low, sb.currency)} – {_format_money(sb.high, sb.currency)} ({sb.period})"
+            f"- **Suggested band (middle 50% of disclosed pay):** "
+            f"{sb.currency} {sb.low:,.0f} – {sb.high:,.0f} {period_label}"
         )
     else:
-        lines.append("- **Salary Band:** Not available (no pay data disclosed)")
+        lines.append("- **Suggested band (middle 50% of disclosed pay):** Not available (no pay data disclosed)")
 
     skills_str = ", ".join(b.recommendations.top_skills) if b.recommendations.top_skills else "None extracted"
     lines.append(f"- **Top Skills:** {skills_str}")

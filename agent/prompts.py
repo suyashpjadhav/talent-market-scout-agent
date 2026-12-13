@@ -95,9 +95,10 @@ Rules:
   - NEVER use raw decimal fractions like 0.2059 or 0.0. Always express shares as counts and rounded whole percentages, e.g. "SQL appears in 18 of 34 postings (53%)".
 - Make the sample nature explicit: both the summary and the demand insight MUST refer to "a sample of {postings_count} postings fetched (page budget {page_budget})" rather than total market size.
 - Use "posted within the last 7 days" and "posted within the last 30 days" (NEVER say "fetched within the last 7 days").
-- summary: 2 to 3 crisp sentences summarizing sample demand, pay disclosure/range, top skills, and aligning with the "{outlook_label}" hiring outlook (never contradict the outlook label).
+- summary: 2 to 3 crisp sentences summarizing sample demand, pay disclosure (when pay is disclosed, state the median and "middle 50%" — NEVER call the middle 50% a "range"), top skills, and aligning with the "{outlook_label}" hiring outlook (never contradict the outlook label).
 - insights: provide 3 insights covering dimensions "demand", "pay", and "skills" in that order.
   - For "pay" when postings_with_pay is 0, write: "None of the {postings_count} postings disclosed a salary, so no pay band can be given."
+  - For "pay" when postings_with_pay > 0, state the median and "middle 50%" (e.g. "Median $177,000 a year; middle 50% between $149,350 and $211,150 (11 of 34 postings disclosed pay)"). NEVER call p25-p75 a "range".
   - When sample size is under 10, state clearly that the sample is small.
 - hiring_outlook: set label to "{outlook_label}" and write a one-line reason consistent with that hiring-pressure label. Do NOT repeat the label name at the start of the reason (start directly with the explanation, e.g. "Based on demand signals..."). Explicitly note that it is based on demand signals (such as employer competition, posting recency, and seniority asks) because talent-supply data is not available. When demand confidence is Low after broadening (fewer than 10 postings), state clearly that the evidence is thin (Low confidence) and local supply looks scarce rather than claiming strong competition.
 - recommendations: set job_title to "{job_title}", salary_band to the computed band (or null if no pay data), and top_skills to the top computed skills.
