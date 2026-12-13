@@ -1,0 +1,103 @@
+import re
+from collections import defaultdict
+from typing import Any
+
+from agent.analysis.numbers import confidence_for_count
+
+SKILL_ALIASES: dict[str, str] = {
+    "postgres": "postgresql",
+    "postgre sql": "postgresql",
+    "postgresql": "postgresql",
+    "js": "javascript",
+    "javascript": "javascript",
+    "ts": "typescript",
+    "typescript": "typescript",
+    "py": "python",
+    "python": "python",
+    "ms excel": "excel",
+    "microsoft excel": "excel",
+    "excel": "excel",
+    "powerbi": "power bi",
+    "power bi": "power bi",
+    "ms power bi": "power bi",
+    "microsoft power bi": "power bi",
+    "ml": "machine learning",
+    "machine learning": "machine learning",
+    "genai": "generative ai",
+    "gen ai": "generative ai",
+    "generative ai": "generative ai",
+    "llm": "llms",
+    "llms": "llms",
+    "large language models": "llms",
+    "gcp": "gcp",
+    "google cloud": "gcp",
+    "google cloud platform": "gcp",
+    "aws": "aws",
+    "amazon web services": "aws",
+    "azure": "azure",
+    "microsoft azure": "azure",
+    "k8s": "kubernetes",
+    "kubernetes": "kubernetes",
+    "sklearn": "scikit-learn",
+    "scikit learn": "scikit-learn",
+    "ab testing": "a/b testing",
+    "a b testing": "a/b testing",
+    "data visualisation": "data visualization",
+    "data modelling": "data modeling",
+}
+
+_PUNCT_EDGE_RE = re.compile(r"^[\s.,;:!?()\[\]{}\"']+|[\s.,;:!?()\[\]{}\"']+$")
+_MULTI_SPACE_RE = re.compile(r"\s+")
+
+
+def canonicalize_skill(raw: str) -> str:
+    """Normalize a raw skill name (lowercase, strip edge punctuation, apply alias map)."""
+    cleaned = _PUNCT_EDGE_RE.sub("", (raw or "").strip().lower())
+    cleaned = _MULTI_SPACE_RE.sub(" ", cleaned)
+    if not cleaned:
+        return ""
+    return SKILL_ALIASES.get(cleaned, cleaned)
+
+
+def merge_skills(
+    extracted_items: list[dict[str, Any]],
+    total_postings: int,
+    *,
+    top_n: int = 10,
+) -> dict[str, Any]:
+    """Count each canonical skill at most once per posting and keep up to 3 sample posting IDs."""
+    per_posting: dict[str, set[str]] = defaultdict(set)
+    for item in extracted_items:
+        pid = str(item.get("posting_id") or "").strip()
+        if not pid:
+            continue
+        for raw_skill in item.get("skills") or []:
+            canon = canonicalize_skill(str(raw_skill))
+            if canon:
+                per_posting[pid].add(canon)
+
+    skill_postings: dict[str, list[str]] = defaultdict(list)
+    for pid, skills_set in per_posting.items():
+        for skill in sorted(skills_set):
+            skill_postings[skill].append(pid)
+
+    ranked = sorted(
+        skill_postings.items(),
+        key=lambda kv: (-len(kv[1]), kv[0]),
+    )
+
+    skills_summary = [
+        {
+            "skill": skill,
+            "count": len(pids),
+            "share": round(len(pids) / total_postings, 4) if total_postings > 0 else 0.0,
+            "sample_posting_ids": pids[:3],
+        }
+        for skill, pids in ranked[:top_n]
+    ]
+
+    return {
+        "postings_with_skills": len(per_posting),
+        "confidence": confidence_for_count(len(per_posting)),
+        "top_skills": skills_summary,
+    }
