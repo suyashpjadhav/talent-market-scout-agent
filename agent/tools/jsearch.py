@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Optional
 
@@ -225,6 +226,26 @@ class JSearchClient:
         return payload, False
 
 
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d[\d\s().-]{8,18}\d)(?!\w)")
+
+
+def redact(text: str) -> str:
+    """Mask email addresses and phone numbers in posting text."""
+    if not text:
+        return text
+    cleaned = _EMAIL_RE.sub("[EMAIL_REDACTED]", text)
+
+    def _replace_phone(match: re.Match[str]) -> str:
+        candidate = match.group(0)
+        digits = sum(ch.isdigit() for ch in candidate)
+        if 10 <= digits <= 15:
+            return "[PHONE_REDACTED]"
+        return candidate
+
+    return _PHONE_RE.sub(_replace_phone, cleaned)
+
+
 def _clean_str(val: Any) -> Optional[str]:
     if val is None:
         return None
@@ -256,7 +277,7 @@ def normalize_posting(raw: dict[str, Any]) -> Posting:
     if isinstance(highlights, dict):
         raw_quals = highlights.get("Qualifications")
         if isinstance(raw_quals, list):
-            quals = [str(q).strip() for q in raw_quals if q and str(q).strip()]
+            quals = [redact(str(q).strip()) for q in raw_quals if q and str(q).strip()]
 
     is_remote_raw = raw.get("job_is_remote")
     is_remote = bool(is_remote_raw) if is_remote_raw is not None else None
@@ -274,7 +295,7 @@ def normalize_posting(raw: dict[str, Any]) -> Posting:
         salary_period=_clean_str(raw.get("job_salary_period")),
         salary_currency=_clean_str(raw.get("job_salary_currency")),
         is_remote=is_remote,
-        description=str(raw.get("job_description") or ""),
+        description=redact(str(raw.get("job_description") or "")),
         qualifications=quals,
         publisher=_clean_str(raw.get("job_publisher")),
         apply_url=_clean_str(raw.get("job_apply_link")),
