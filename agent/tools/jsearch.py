@@ -96,7 +96,24 @@ def _canonical_params(
     return params
 
 
+def _normalized_cache_params(params: dict[str, str]) -> dict[str, str]:
+    norm = dict(params)
+    if "query" in norm:
+        norm["query"] = " ".join(norm["query"].strip().lower().split())
+    if "country" in norm:
+        norm["country"] = norm["country"].strip().lower()
+    if "date_posted" in norm:
+        norm["date_posted"] = norm["date_posted"].strip().lower()
+    return norm
+
+
 def _cache_path(params: dict[str, str], cache_dir: Path = CACHE_DIR) -> Path:
+    canonical = json.dumps(_normalized_cache_params(params), sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return cache_dir / f"{digest}.json"
+
+
+def _legacy_cache_path(params: dict[str, str], cache_dir: Path = CACHE_DIR) -> Path:
     canonical = json.dumps(params, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return cache_dir / f"{digest}.json"
@@ -177,8 +194,12 @@ class JSearchClient:
             fields=fields,
         )
         cache_file = _cache_path(params, self.cache_dir)
+        legacy_file = _legacy_cache_path(params, self.cache_dir)
         if cache_file.exists():
             data = json.loads(cache_file.read_text(encoding="utf-8"))
+            return data, True
+        if legacy_file.exists():
+            data = json.loads(legacy_file.read_text(encoding="utf-8"))
             return data, True
 
         if self.offline:
@@ -205,8 +226,12 @@ class JSearchClient:
                 fields=fields,
             )
             cache_file = _cache_path(params, self.cache_dir)
+            legacy_file = _legacy_cache_path(params, self.cache_dir)
             if cache_file.exists():
                 data = json.loads(cache_file.read_text(encoding="utf-8"))
+                return data, True
+            if legacy_file.exists():
+                data = json.loads(legacy_file.read_text(encoding="utf-8"))
                 return data, True
 
         api_key = os.getenv("RAPIDAPI_KEY", "").strip()
@@ -262,6 +287,87 @@ def _clean_float(val: Any) -> Optional[float]:
         return None
 
 
+_NON_SALARY_CONTEXT_RE = re.compile(
+    r"\b(?:bonus|sign[- ]?on|signing|stipend|relocation|equity|rsu|401\s*\(?k\)?|revenue|funding|budget|sales|grant|tuition)\b",
+    re.IGNORECASE,
+)
+
+_USD_RANGE_RE = re.compile(
+    r"\$\s?(\d[\d,]*(?:\.\d+)?)\s*([kK])?\s*(?:-|–|—|to)\s*\$?\s?(\d[\d,]*(?:\.\d+)?)\s*([kK])?"
+    r"(?:\s*(USD|CAD|AUD|SGD|NZD|HKD))?"
+    r"(?:\s*(per\s+(?:year|yr|annum|hour|hr|month|mo)|/\s*(?:year|yr|hour|hr|month|mo)|annually|hourly|a\s+year|an\s+hour))?",
+    re.IGNORECASE,
+)
+
+_INR_LPA_RANGE_RE = re.compile(
+    r"(?:₹|INR)?\s*(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(?:₹|INR)?\s*(\d+(?:\.\d+)?)\s*LPA\b",
+    re.IGNORECASE,
+)
+
+
+def _parse_amount(num_str: str, k_suffix: Optional[str]) -> Optional[float]:
+    try:
+        val = float(num_str.replace(",", ""))
+    except ValueError:
+        return None
+    if k_suffix:
+        val *= 1000.0
+    return val
+
+
+def extract_salary_from_text(
+    text: str,
+) -> tuple[Optional[float], Optional[float], Optional[str], Optional[str]]:
+    """Conservatively extract an unambiguous salary range from job description text.
+
+    Returns (salary_min, salary_max, salary_period, salary_currency), or all None.
+    """
+    if not text:
+        return None, None, None, None
+
+    for m in _USD_RANGE_RE.finditer(text):
+        low = _parse_amount(m.group(1), m.group(2))
+        high = _parse_amount(m.group(3), m.group(4))
+        cur_tag = (m.group(5) or "USD").upper()
+        unit = (m.group(6) or "").lower()
+
+        if low is None or high is None or low <= 0 or high < low:
+            continue
+        if cur_tag != "USD":
+            continue
+
+        prefix = text[max(0, m.start() - 40) : m.start()]
+        if _NON_SALARY_CONTEXT_RE.search(prefix):
+            continue
+
+        is_hourly = any(tok in unit for tok in ("hour", "hr"))
+        is_monthly = any(tok in unit for tok in ("month", "mo"))
+        if is_monthly:
+            continue
+
+        if is_hourly:
+            if 10.0 <= low <= high <= 500.0:
+                return round(low, 2), round(high, 2), "HOUR", "USD"
+            continue
+
+        is_annual_unit = any(tok in unit for tok in ("year", "yr", "annum", "annual"))
+        if is_annual_unit and 20_000.0 <= low <= high <= 1_000_000.0:
+            return round(low, 2), round(high, 2), "YEAR", "USD"
+        if not unit and 25_000.0 <= low <= high <= 1_000_000.0:
+            return round(low, 2), round(high, 2), "YEAR", "USD"
+
+    for m in _INR_LPA_RANGE_RE.finditer(text):
+        try:
+            low_lpa = float(m.group(1))
+            high_lpa = float(m.group(2))
+        except ValueError:
+            continue
+        if 1.0 <= low_lpa <= high_lpa <= 300.0:
+            return round(low_lpa * 100_000.0, 2), round(high_lpa * 100_000.0, 2), "YEAR", "INR"
+
+    return None, None, None, None
+
+
 def normalize_posting(raw: dict[str, Any]) -> Posting:
     """Convert a raw JSearch /search-v2 job dict into a normalized Posting."""
     title = _clean_str(raw.get("job_title")) or ""
@@ -282,6 +388,21 @@ def normalize_posting(raw: dict[str, Any]) -> Posting:
     is_remote_raw = raw.get("job_is_remote")
     is_remote = bool(is_remote_raw) if is_remote_raw is not None else None
 
+    description = redact(str(raw.get("job_description") or ""))
+    sal_min = _clean_float(raw.get("job_min_salary"))
+    sal_max = _clean_float(raw.get("job_max_salary"))
+    sal_period = _clean_str(raw.get("job_salary_period"))
+    sal_currency = _clean_str(raw.get("job_salary_currency"))
+    sal_source: Optional[str] = None
+
+    if sal_min is not None or sal_max is not None:
+        sal_source = "structured"
+    else:
+        t_min, t_max, t_period, t_currency = extract_salary_from_text(description)
+        if t_min is not None and t_max is not None:
+            sal_min, sal_max, sal_period, sal_currency = t_min, t_max, t_period, t_currency
+            sal_source = "text"
+
     return Posting(
         id=raw_id,
         title=title,
@@ -290,12 +411,13 @@ def normalize_posting(raw: dict[str, Any]) -> Posting:
         state=_clean_str(raw.get("job_state")),
         country=_clean_str(raw.get("job_country")),
         posted_at=_clean_str(raw.get("job_posted_at_datetime_utc")),
-        salary_min=_clean_float(raw.get("job_min_salary")),
-        salary_max=_clean_float(raw.get("job_max_salary")),
-        salary_period=_clean_str(raw.get("job_salary_period")),
-        salary_currency=_clean_str(raw.get("job_salary_currency")),
+        salary_min=sal_min,
+        salary_max=sal_max,
+        salary_period=sal_period,
+        salary_currency=sal_currency,
+        salary_source=sal_source,  # type: ignore[arg-type]
         is_remote=is_remote,
-        description=redact(str(raw.get("job_description") or "")),
+        description=description,
         qualifications=quals,
         publisher=_clean_str(raw.get("job_publisher")),
         apply_url=_clean_str(raw.get("job_apply_link")),
@@ -393,6 +515,19 @@ def make_search_jobs_tool(
             }
             return json.dumps(summary, ensure_ascii=False)
         except Exception as exc:
+            if query_log is not None:
+                query_log.append(
+                    {
+                        "query": query,
+                        "country": country,
+                        "date_posted": date_posted,
+                        "num_pages": num_pages,
+                        "page_label": "1",
+                        "cached": False,
+                        "results": 0,
+                        "error": str(exc),
+                    }
+                )
             return f"ERROR: {exc}"
 
     return search_jobs
