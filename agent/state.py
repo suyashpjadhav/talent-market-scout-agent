@@ -27,6 +27,8 @@ class AgentState(TypedDict, total=False):
     fetch_attempts: int
     # Live JSearch pages consumed in this run (for MAX_PAGES_PER_RUN budget)
     pages_used: int
+    # Skill extraction outputs merged across parallel Send batches
+    extracted_skills: Annotated[list[dict[str, Any]], operator.add]
     # Computed market analysis (demand, compensation, skills)
     analysis: Optional[dict[str, Any]]
     # Final structured talent market brief

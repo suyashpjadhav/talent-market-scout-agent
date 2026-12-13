@@ -83,3 +83,56 @@ class Posting(BaseModel):
     qualifications: list[str] = Field(default_factory=list)
     publisher: Optional[str] = None
     apply_url: Optional[str] = None
+
+
+class PostingSkills(BaseModel):
+    posting_id: str
+    skills: list[str] = Field(default_factory=list)
+
+
+class SkillBatchResult(BaseModel):
+    items: list[PostingSkills] = Field(default_factory=list)
+
+
+class Insight(BaseModel):
+    text: str
+    dimension: Literal["demand", "pay", "skills"]
+    confidence: Literal["High", "Medium", "Low"]
+    posting_count: int
+    sample_posting_ids: list[str] = Field(default_factory=list)
+
+
+class SalaryBand(BaseModel):
+    currency: str
+    period: str
+    low: float
+    high: float
+
+
+class Recommendations(BaseModel):
+    job_title: str
+    salary_band: Optional[SalaryBand] = None
+    top_skills: list[str] = Field(default_factory=list)
+
+
+class HiringOutlook(BaseModel):
+    label: Literal["Favourable", "Competitive", "Hard to fill"]
+    reason: str
+
+
+class RunNotes(BaseModel):
+    questions_asked: list[str] = Field(default_factory=list)
+    answers: list[str] = Field(default_factory=list)
+    postings_analysed: int
+    fetch_attempts: int
+    queries_run: list[str] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    data_source: str = "JSearch /search-v2"
+
+
+class MarketBrief(BaseModel):
+    summary: str
+    insights: list[Insight]
+    recommendations: Recommendations
+    hiring_outlook: HiringOutlook
+    run_notes: RunNotes
