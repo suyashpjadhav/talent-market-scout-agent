@@ -32,7 +32,8 @@ Deploy the backend on **Render** first, then the frontend on **Vercel**, then li
    - Set **Root Directory** to `web`.
    - Framework Preset: **Next.js** (auto-detected).
 4. Under **Environment Variables**, add:
-   - `NEXT_PUBLIC_API_URL` = your Render URL from Step 1 (e.g. `https://talent-market-scout-api.onrender.com`, no trailing slash).
+   - `API_URL` = your Render URL from Step 1 (e.g. `https://talent-market-scout-api-xbzm.onrender.com`, no trailing slash).
+   - Browser requests go through Next.js rewrites (`/api/*` -> `${API_URL}/*`), avoiding cross-origin blocking from privacy shields like Brave Shields.
 5. Click **Deploy** and copy your Vercel URL, e.g. `https://talent-market-scout.vercel.app`.
 
 ---
@@ -40,7 +41,7 @@ Deploy the backend on **Render** first, then the frontend on **Vercel**, then li
 ## 3. Update `ALLOWED_ORIGINS` on Render
 
 1. Go back to your Render service -> **Environment**.
-2. Update `ALLOWED_ORIGINS` to your Vercel URL (e.g. `https://talent-market-scout.vercel.app`, no trailing slash). For multiple origins, separate with commas.
+2. Update `ALLOWED_ORIGINS` to your Vercel URL (e.g. `https://talent-market-scout.vercel.app`, no trailing slash) as a second-layer CORS restriction. For multiple origins, separate with commas.
 3. Save changes (Render will automatically redeploy with the updated origin).
 
 ---
@@ -55,7 +56,7 @@ Deploy the backend on **Render** first, then the frontend on **Vercel**, then li
 
 ## Troubleshooting CORS
 
-If the UI shows `"Can't reach the server"` or the browser console reports a CORS error:
+If the UI shows `"Can't reach the server"` or requests fail:
+- Confirm `API_URL` on Vercel is set to your Render URL with `https://` and **no trailing slash**, and redeploy Vercel if you changed it (Next.js reads `API_URL` at build/server startup for `/api/*` rewrites).
 - Check `ALLOWED_ORIGINS` on Render matches the exact Vercel origin (`https://...` with **no trailing slash**).
-- Confirm `NEXT_PUBLIC_API_URL` on Vercel has `https://` and **no trailing slash**, and redeploy Vercel if you changed it (Next.js bakes `NEXT_PUBLIC_*` variables at build time).
 - Wait for Render's redeploy after saving `ALLOWED_ORIGINS` (free instances also take up to ~60s to wake from sleep).
