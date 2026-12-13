@@ -6,16 +6,27 @@ import httpx
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
-from agent.graph import route_after_fetch
+from agent.graph import build_graph, route_after_fetch
 from agent.nodes.broaden import broaden_node
 from agent.nodes.fetch_postings import (
     MIN_POSTINGS,
     dedupe_and_filter_postings,
     fetch_postings_node,
 )
-from agent.schemas import HiringRequest, Posting
+from agent.schemas import (
+    HiringOutlook,
+    HiringRequest,
+    Insight,
+    IntakeResult,
+    MarketBrief,
+    Posting,
+    Recommendations,
+    RunNotes,
+    SearchPlan,
+)
 from agent.tools.jsearch import (
     JSearchClient,
+    extract_salary_from_text,
     make_search_jobs_tool,
     normalize_posting,
     normalize_response,
@@ -219,3 +230,298 @@ def test_fetch_postings_node_tool_loop_with_fake_llm(tmp_path):
     assert out["fetch_attempts"] == 1
     assert out["pages_used"] == 1
     assert len(out["run_notes"]) == 1
+
+
+def test_jsearch_429_then_success(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    sample_payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    attempts = {"count": 0}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            return httpx.Response(429, json={"message": "Rate limit exceeded"})
+        return httpx.Response(200, json=sample_payload)
+
+    client = JSearchClient(
+        max_pages=2,
+        cache_dir=tmp_path,
+        offline=False,
+        transport=httpx.MockTransport(handler),
+    )
+    payload, from_cache = client.search_raw(query="data analyst in bangalore", country="in")
+    assert attempts["count"] == 2
+    assert from_cache is False
+    assert client.pages_used == 1
+    postings, _ = normalize_response(payload)
+    assert len(postings) == 10
+
+
+def test_jsearch_down_completely_produces_brief(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    monkeypatch.setenv("MAX_PAGES_PER_RUN", "8")
+
+    def always_500(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"message": "Internal Server Error"})
+
+    client = JSearchClient(
+        max_pages=8,
+        cache_dir=tmp_path,
+        offline=False,
+        transport=httpx.MockTransport(always_500),
+    )
+
+    class FakeGraphLLM:
+        def with_structured_output(self, schema, **_kwargs):
+            def _invoke(_prompt_val):
+                if schema is IntakeResult:
+                    return IntakeResult(
+                        request=HiringRequest(role="Data Analyst", location="Bangalore", country_code="in"),
+                        is_clear=True,
+                        questions=[],
+                    )
+                if schema is SearchPlan:
+                    return SearchPlan(
+                        title_variants=["Data Analyst"],
+                        location="Bangalore",
+                        country_code="in",
+                        date_posted="month",
+                        target_postings=40,
+                        max_pages=8,
+                    )
+                if schema is MarketBrief:
+                    raise AssertionError("write_brief LLM call should be skipped when 0 postings are retrieved")
+                raise AssertionError(f"Unexpected schema {schema}")
+
+            return RunnableLambda(_invoke)
+
+        def bind_tools(self, _tools):
+            def _invoke(msgs):
+                if len(msgs) <= 2:
+                    return AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "search_jobs",
+                                "args": {"query": "data analyst in bangalore", "country": "in", "num_pages": 1},
+                                "id": "call_down",
+                            }
+                        ],
+                    )
+                return AIMessage(content="API failed.", tool_calls=[])
+
+            return RunnableLambda(_invoke)
+
+    graph = build_graph(llm=FakeGraphLLM(), jsearch_client=client)
+    result = graph.invoke(
+        {
+            "raw_request": "Data Analyst, Bangalore",
+            "clarification_round": 0,
+            "qa_log": [],
+            "assumptions": [],
+            "postings": [],
+            "fetch_attempts": 0,
+            "pages_used": 0,
+            "extracted_skills": [],
+            "run_notes": [],
+        },
+        config={"configurable": {"thread_id": "jsearch-down-test"}},
+    )
+    brief = result["brief"]
+    assert brief["run_notes"]["postings_analysed"] == 0
+    assert brief["run_notes"]["fetch_attempts"] == 3
+    assert brief["run_notes"]["outlook_score"]["thin_supply_after_broaden"] == 0
+    assert brief["hiring_outlook"]["label"] == "Competitive"
+    assert "Not assessed: no postings could be retrieved" in brief["hiring_outlook"]["reason"]
+    assert "treat this label as a placeholder" in brief["hiring_outlook"]["reason"]
+    assert "could not be completed" in brief["summary"]
+    assert all(ins["confidence"] == "Low" for ins in brief["insights"])
+    assert all("could not be assessed" in ins["text"] for ins in brief["insights"])
+    assert any("failed:" in q for q in brief["run_notes"]["queries_run"])
+
+
+def test_all_queries_failed_offline_cache_miss_returns_placeholder(tmp_path):
+    client = JSearchClient(max_pages=8, cache_dir=tmp_path, offline=True)
+
+    class FakeOfflineGraphLLM:
+        def with_structured_output(self, schema, **_kwargs):
+            def _invoke(_prompt_val):
+                if schema is IntakeResult:
+                    return IntakeResult(
+                        request=HiringRequest(role="Software Engineer", location="Austin", country_code="us"),
+                        is_clear=True,
+                        questions=[],
+                    )
+                if schema is SearchPlan:
+                    return SearchPlan(
+                        title_variants=["Software Engineer"],
+                        location="Austin",
+                        country_code="us",
+                        date_posted="month",
+                        target_postings=40,
+                        max_pages=8,
+                    )
+                if schema is MarketBrief:
+                    raise AssertionError("write_brief LLM call must be skipped when 0 postings are retrieved")
+                raise AssertionError(f"Unexpected schema {schema}")
+
+            return RunnableLambda(_invoke)
+
+        def bind_tools(self, _tools):
+            def _invoke(msgs):
+                if len(msgs) <= 2:
+                    return AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "search_jobs",
+                                "args": {"query": "software engineer in austin, texas", "country": "us", "num_pages": 1},
+                                "id": "call_offline",
+                            }
+                        ],
+                    )
+                return AIMessage(content="Offline cache miss.", tool_calls=[])
+
+            return RunnableLambda(_invoke)
+
+    graph = build_graph(llm=FakeOfflineGraphLLM(), jsearch_client=client)
+    result = graph.invoke(
+        {
+            "raw_request": "Software Engineer, Austin",
+            "clarification_round": 0,
+            "qa_log": [],
+            "assumptions": [],
+            "postings": [],
+            "fetch_attempts": 0,
+            "pages_used": 0,
+            "search_succeeded": False,
+            "search_errors": [],
+            "extracted_skills": [],
+            "run_notes": [],
+        },
+        config={"configurable": {"thread_id": "offline-all-failed-test"}},
+    )
+    brief = result["brief"]
+    assert brief["run_notes"]["postings_analysed"] == 0
+    assert brief["run_notes"]["outlook_score"]["thin_supply_after_broaden"] == 0
+    assert brief["hiring_outlook"]["label"] == "Competitive"
+    assert "offline mode enabled with no cached results" in brief["hiring_outlook"]["reason"]
+    assert "treat this label as a placeholder" in brief["hiring_outlook"]["reason"]
+    assert all(ins["confidence"] == "Low" for ins in brief["insights"])
+
+
+def test_extract_salary_from_text_conservative():
+    assert extract_salary_from_text("Base salary range is $120,000 - $150,000 per year.") == (
+        120000.0,
+        150000.0,
+        "YEAR",
+        "USD",
+    )
+    assert extract_salary_from_text("Pay rate: $32.00 - $44.00 per hour.") == (
+        32.0,
+        44.0,
+        "HOUR",
+        "USD",
+    )
+    assert extract_salary_from_text("CTC: 12 - 18 LPA depending on experience.") == (
+        1200000.0,
+        1800000.0,
+        "YEAR",
+        "INR",
+    )
+    # CAD should not be tagged as USD; non-salary revenue/bonus should be ignored
+    assert extract_salary_from_text("Expected range is $96,400 and $142,660 CAD per Year.") == (
+        None,
+        None,
+        None,
+        None,
+    )
+    assert extract_salary_from_text("Signing bonus of $25,000 - $35,000 for new hires.") == (
+        None,
+        None,
+        None,
+        None,
+    )
+    assert extract_salary_from_text("Company revenue of $100,000 - $200,000 annually.") == (
+        None,
+        None,
+        None,
+        None,
+    )
+    # Structured salary takes precedence over text in normalize_posting
+    p_structured = normalize_posting(
+        {
+            "job_id": "1",
+            "job_title": "Engineer",
+            "job_min_salary": 100000,
+            "job_max_salary": 130000,
+            "job_salary_period": "YEAR",
+            "job_salary_currency": "USD",
+            "job_description": "Salary is $150,000 - $180,000 per year.",
+        }
+    )
+    assert p_structured.salary_min == 100000.0
+    assert p_structured.salary_source == "structured"
+
+    p_text = normalize_posting(
+        {
+            "job_id": "2",
+            "job_title": "Engineer",
+            "job_description": "Salary is $150,000 - $180,000 per year.",
+        }
+    )
+    assert p_text.salary_min == 150000.0
+    assert p_text.salary_source == "text"
+
+
+def test_relevance_drops_unrelated_single_token_match():
+    postings = [
+        Posting(id="1", title="Marine Biologist", employer="OceanLab", city="Shimla"),
+        Posting(
+            id="2",
+            title="Graduate Apprentice (Chemistry/Biology/Physics/Biotechnology/Marine Biology)",
+            employer="NIOT",
+        ),
+        Posting(
+            id="3",
+            title="Field Ecologist and Wildlife/Fisheries Biologist (Remote)",
+            employer="crewlia",
+        ),
+    ]
+    filtered = dedupe_and_filter_postings(
+        postings,
+        role="Marine Biologist",
+        variants=["Marine Biologist", "Marine Scientist", "Oceanographer"],
+    )
+    ids = [p.id for p in filtered]
+    assert ids == ["1", "2"]
+
+
+def test_cache_key_normalized_case_and_whitespace(tmp_path):
+    sample_payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    calls = {"n": 0}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(200, json=sample_payload)
+
+    import os
+    old_key = os.environ.get("RAPIDAPI_KEY")
+    os.environ["RAPIDAPI_KEY"] = "test-key"
+    try:
+        client = JSearchClient(
+            max_pages=4,
+            cache_dir=tmp_path,
+            offline=False,
+            transport=httpx.MockTransport(handler),
+        )
+        _, c1 = client.search_raw(query="Software Engineer in Austin", country="US", date_posted="Month")
+        _, c2 = client.search_raw(query="  software   engineer in austin ", country="us", date_posted="month")
+        assert c1 is False
+        assert c2 is True
+        assert calls["n"] == 1
+    finally:
+        if old_key is None:
+            os.environ.pop("RAPIDAPI_KEY", None)
+        else:
+            os.environ["RAPIDAPI_KEY"] = old_key

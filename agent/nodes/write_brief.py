@@ -63,17 +63,22 @@ def _build_computed_insights(
         )
     )
     if comp["postings_with_pay"] == 0:
-        pay_text = (
-            by_dim["pay"].text
-            if "pay" in by_dim and by_dim["pay"].text.strip()
-            else f"None of the {total} postings disclosed a salary, so no pay band can be given."
-        )
+        pay_text = f"None of the {total} postings disclosed a salary, so no pay band can be given."
     else:
-        pay_text = (
-            by_dim["pay"].text
-            if "pay" in by_dim and by_dim["pay"].text.strip()
-            else f"{comp['postings_with_pay']} of {total} postings disclosed annual {comp['currency']} pay."
+        draft_pay = by_dim["pay"].text.strip() if "pay" in by_dim and by_dim["pay"].text else ""
+        contradicts_pay = any(
+            phrase in draft_pay.lower()
+            for phrase in ("none of the", "no salary", "no pay", "disclosed a salary, so no")
         )
+        if draft_pay and not contradicts_pay:
+            pay_text = draft_pay
+        else:
+            pct = round(comp["disclosure_rate"] * 100)
+            pay_text = (
+                f"{comp['postings_with_pay']} of {total} postings disclosed pay ({pct}%), "
+                f"with an annualized median of {comp['currency']} {comp['median']:,.0f} "
+                f"(middle 50%: {comp['currency']} {comp['p25']:,.0f}–{comp['p75']:,.0f})."
+            )
 
     if top_skills_list:
         lead = top_skills_list[0]
@@ -114,6 +119,22 @@ def _build_computed_insights(
     ]
 
 
+def _summarize_search_failure(search_errors: list[str]) -> str:
+    joined = " | ".join(search_errors).lower()
+    if "jsearch_offline=true" in joined:
+        return "offline mode enabled with no cached results"
+    if "page budget exhausted" in joined:
+        return "live page budget exhausted before any query succeeded"
+    if "rapidapi_key" in joined:
+        return "RAPIDAPI_KEY missing"
+    if "http 5" in joined or "timeout" in joined or "request failed" in joined:
+        return "job search API errors/timeouts"
+    if search_errors:
+        first = search_errors[0].strip().splitlines()[0]
+        return first[:80]
+    return "job search service returned no responses"
+
+
 def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
     """Generate the final MarketBrief via structured output, enforce plain English, and overwrite computed fields."""
     raw_req = state.get("request")
@@ -150,6 +171,93 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
         assumptions=assumptions,
         data_source="JSearch /search-v2",
     )
+
+    if demand["relevant_count"] == 0:
+        search_succeeded = bool(analysis.get("search_succeeded", True))
+        if not search_succeeded:
+            short_reason = _summarize_search_failure(list(analysis.get("search_errors") or []))
+            zero_brief = MarketBrief(
+                summary=(
+                    f"The job search for {req.role} in {req.location} could not be completed "
+                    f"because no postings could be retrieved ({short_reason})."
+                ),
+                insights=[
+                    Insight(
+                        text=f"Demand could not be assessed because the job search failed ({short_reason}).",
+                        dimension="demand",
+                        confidence="Low",
+                        posting_count=0,
+                    ),
+                    Insight(
+                        text=f"Pay could not be assessed because no postings were retrieved ({short_reason}).",
+                        dimension="pay",
+                        confidence="Low",
+                        posting_count=0,
+                    ),
+                    Insight(
+                        text=f"Skills could not be assessed because no postings were retrieved ({short_reason}).",
+                        dimension="skills",
+                        confidence="Low",
+                        posting_count=0,
+                    ),
+                ],
+                recommendations=Recommendations(
+                    job_title=req.role,
+                    salary_band=None,
+                    top_skills=[],
+                ),
+                hiring_outlook=HiringOutlook(
+                    label="Competitive",
+                    reason=f"Not assessed: no postings could be retrieved ({short_reason}); treat this label as a placeholder.",
+                ),
+                run_notes=run_notes,
+            )
+            return {"brief": zero_brief.model_dump()}
+
+        zero_ok_brief = MarketBrief(
+            summary=(
+                f"In a sample of 0 postings fetched (page budget {page_budget}) for {req.role} in {req.location}, "
+                f"no matching postings were found even after broadening. Because the evidence is thin and no pay or "
+                f"skills data was available, this role aligns with a {outlook['label']} hiring outlook."
+            ),
+            insights=[
+                Insight(
+                    text=(
+                        f"In a sample of 0 postings fetched (page budget {page_budget}), no relevant postings "
+                        "were found across employers."
+                    ),
+                    dimension="demand",
+                    confidence="Low",
+                    posting_count=0,
+                ),
+                Insight(
+                    text="None of the 0 postings disclosed a salary, so no pay band can be given.",
+                    dimension="pay",
+                    confidence="Low",
+                    posting_count=0,
+                ),
+                Insight(
+                    text="No skills were extracted because 0 postings were retrieved.",
+                    dimension="skills",
+                    confidence="Low",
+                    posting_count=0,
+                ),
+            ],
+            recommendations=Recommendations(
+                job_title=req.role,
+                salary_band=None,
+                top_skills=[],
+            ),
+            hiring_outlook=HiringOutlook(
+                label=outlook["label"],
+                reason=(
+                    "Only 0 relevant postings were found even after broadening the search, so the evidence "
+                    "is thin (Low confidence) and local talent supply appears scarce; talent-supply data is not available."
+                ),
+            ),
+            run_notes=run_notes,
+        )
+        return {"brief": zero_ok_brief.model_dump()}
 
     prompt_inputs = {
         "outlook_label": outlook["label"],
@@ -205,6 +313,23 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
     reason = label_prefix.sub("", reason).strip()
     if reason:
         reason = reason[0].upper() + reason[1:]
+
+    if demand["confidence"] == "Low" and outlook["label"] == "Hard to fill":
+        lower_r = reason.lower()
+        claims_competition = any(
+            phrase in lower_r
+            for phrase in ("competition looks real", "intense competition", "heavy competition")
+        )
+        mentions_thin = any(
+            phrase in lower_r
+            for phrase in ("thin", "low confidence", "small sample", "few ")
+        )
+        if claims_competition or not mentions_thin:
+            reason = (
+                f"Only {demand['relevant_count']} relevant postings were found even after broadening "
+                f"the search, so the evidence is thin (Low confidence) and local talent supply appears "
+                f"scarce; talent-supply data is not available."
+            )
 
     final_brief = MarketBrief(
         summary=draft.summary,

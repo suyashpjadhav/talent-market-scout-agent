@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -10,7 +11,7 @@ from langgraph.types import Command
 
 from agent.analysis.markdown import render_brief_markdown
 from agent.graph import build_graph
-from agent.llm import LLMUnavailableError
+from agent.llm import LLMUnavailableError, get_call_counts, reset_call_counts
 
 
 def _serialize(obj: Any) -> Any:
@@ -40,10 +41,12 @@ def main() -> int:
         return 1
 
     thread_id = str(uuid.uuid4())
+    provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
     config: dict[str, Any] = {
         "configurable": {"thread_id": thread_id},
-        "max_concurrency": 3,
+        "max_concurrency": 2 if provider == "google" else 3,
     }
+    reset_call_counts()
 
     graph = build_graph()
     payload: Any = {
@@ -54,6 +57,8 @@ def main() -> int:
         "postings": [],
         "fetch_attempts": 0,
         "pages_used": 0,
+        "search_succeeded": False,
+        "search_errors": [],
         "extracted_skills": [],
         "run_notes": [],
     }
@@ -102,6 +107,9 @@ def main() -> int:
         print("\n" + brief_md)
     else:
         print(json.dumps({"thread_id": thread_id, "analysis": result.get("analysis")}, indent=2))
+    call_counts = get_call_counts()
+    if call_counts:
+        print(f"LLM calls: {json.dumps(call_counts)}")
     return 0
 
 

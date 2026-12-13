@@ -27,6 +27,10 @@ class AgentState(TypedDict, total=False):
     fetch_attempts: int
     # Live JSearch pages consumed in this run (for MAX_PAGES_PER_RUN budget)
     pages_used: int
+    # Whether at least one JSearch query succeeded in this run
+    search_succeeded: bool
+    # Accumulated error messages from failed JSearch queries
+    search_errors: Annotated[list[str], operator.add]
     # Skill extraction outputs merged across parallel Send batches
     extracted_skills: Annotated[list[dict[str, Any]], operator.add]
     # Computed market analysis (demand, compensation, skills)

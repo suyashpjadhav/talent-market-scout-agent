@@ -16,16 +16,32 @@ def analyse_node(state: AgentState) -> dict[str, Any]:
     target_currency = (req.currency or "USD").upper()
     pages_fetched = max(1, len(state.get("run_notes", [])))
     fetch_attempts = int(state.get("fetch_attempts", 1))
+    search_succeeded = bool(state.get("search_succeeded", True)) or bool(postings)
+    search_errors = list(state.get("search_errors", []))
     numbers = compute_numbers(
         postings,
         target_currency=target_currency,
         pages_fetched=pages_fetched,
         fetch_attempts=fetch_attempts,
+        search_succeeded=search_succeeded,
     )
     skills = merge_skills(extracted_skills, len(postings))
+
+    text_salary_count = sum(
+        1
+        for p in postings
+        if (p.get("salary_source") if isinstance(p, dict) else getattr(p, "salary_source", None)) == "text"
+    )
+    assumptions: list[str] = []
+    if text_salary_count > 0 and numbers["compensation"]["postings_with_pay"] > 0:
+        assumptions.append(
+            f"{text_salary_count} salary range(s) extracted from posting descriptions because structured salary fields were empty."
+        )
 
     analysis = {
         **numbers,
         "skills": skills,
+        "search_succeeded": search_succeeded,
+        "search_errors": search_errors,
     }
-    return {"analysis": analysis}
+    return {"analysis": analysis, "assumptions": assumptions}
