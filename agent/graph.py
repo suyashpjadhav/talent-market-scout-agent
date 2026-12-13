@@ -1,6 +1,7 @@
 import inspect
 from typing import Any, Literal
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 
 from agent import schemas as agent_schemas
 from agent.nodes.analyse import analyse_node
+from agent.nodes.approve_plan import approve_plan_node
 from agent.nodes.broaden import broaden_node
 from agent.nodes.clarify import clarify_node
 from agent.nodes.extract_skills import SKILL_BATCH_SIZE, extract_skills_node
@@ -39,6 +41,16 @@ def route_after_intake(state: AgentState) -> Literal["clarify", "plan_search"]:
     return "clarify"
 
 
+def route_after_plan_search(
+    state: AgentState, config: RunnableConfig
+) -> Literal["approve_plan", "fetch_postings"]:
+    """Route to approve_plan when require_plan_approval is enabled in config."""
+    configurable = (config or {}).get("configurable", {})
+    if configurable.get("require_plan_approval", False):
+        return "approve_plan"
+    return "fetch_postings"
+
+
 def route_after_fetch(state: AgentState) -> Literal["broaden", "fan_out_skills"]:
     """Broaden the search if fewer than MIN_POSTINGS were found and retries remain."""
     postings = state.get("postings", [])
@@ -66,6 +78,7 @@ def build_graph(llm: Any = None, checkpointer: Any = None, jsearch_client: Any =
     builder.add_node("intake", lambda state: intake_node(state, llm=llm))
     builder.add_node("clarify", clarify_node)
     builder.add_node("plan_search", lambda state: plan_search_node(state, llm=llm))
+    builder.add_node("approve_plan", approve_plan_node)
     builder.add_node(
         "fetch_postings",
         lambda state: fetch_postings_node(state, llm=llm, jsearch_client=jsearch_client),
@@ -83,7 +96,12 @@ def build_graph(llm: Any = None, checkpointer: Any = None, jsearch_client: Any =
         {"clarify": "clarify", "plan_search": "plan_search"},
     )
     builder.add_edge("clarify", "intake")
-    builder.add_edge("plan_search", "fetch_postings")
+    builder.add_conditional_edges(
+        "plan_search",
+        route_after_plan_search,
+        {"approve_plan": "approve_plan", "fetch_postings": "fetch_postings"},
+    )
+    builder.add_edge("approve_plan", "fetch_postings")
     builder.add_conditional_edges(
         "fetch_postings",
         route_after_fetch,

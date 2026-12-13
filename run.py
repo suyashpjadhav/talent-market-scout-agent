@@ -24,6 +24,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Talent Market Scout Agent CLI")
     parser.add_argument("request", nargs="+", help="Hiring request, e.g. 'Data Analyst, Bangalore'")
     parser.add_argument("--out", dest="out_dir", default=None, help="Directory to save brief and artifacts")
+    parser.add_argument(
+        "--approve-plan",
+        action="store_true",
+        default=False,
+        help="Pause after search planning for plan approval/edits",
+    )
     return parser.parse_args(argv)
 
 
@@ -43,7 +49,10 @@ def main() -> int:
     thread_id = str(uuid.uuid4())
     provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
     config: dict[str, Any] = {
-        "configurable": {"thread_id": thread_id},
+        "configurable": {
+            "thread_id": thread_id,
+            "require_plan_approval": bool(args.approve_plan),
+        },
         "max_concurrency": 2 if provider == "google" else 3,
     }
     reset_call_counts()
@@ -75,16 +84,36 @@ def main() -> int:
 
         intr = interrupts[0]
         value = intr.value if hasattr(intr, "value") else intr
-        questions = value.get("questions", []) if isinstance(value, dict) else []
+        intr_type = value.get("type", "clarify") if isinstance(value, dict) else "clarify"
 
-        print("\nClarification needed:")
-        answers: list[str] = []
-        for idx, question in enumerate(questions, start=1):
-            print(f"  {idx}. {question}")
-            answer = input("  Your answer: ").strip()
-            answers.append(answer)
+        if intr_type == "plan_approval":
+            plan = value.get("plan", {}) if isinstance(value, dict) else {}
+            print("\nProposed search plan:")
+            print(json.dumps(plan, indent=2))
+            choice = input("  Approve as-is? [Y/n]: ").strip().lower()
+            if choice in ("", "y", "yes"):
+                payload = Command(resume={"approve": True})
+            else:
+                edited_raw = input("  Enter edited plan JSON (leave blank to approve as-is): ").strip()
+                if not edited_raw:
+                    payload = Command(resume={"approve": True})
+                else:
+                    try:
+                        edited_plan = json.loads(edited_raw)
+                        payload = Command(resume={"approve": True, "plan": edited_plan})
+                    except json.JSONDecodeError:
+                        payload = Command(resume={"approve": True, "plan": edited_raw})
+        else:
+            questions = value.get("questions", []) if isinstance(value, dict) else []
 
-        payload = Command(resume=answers)
+            print("\nClarification needed:")
+            answers: list[str] = []
+            for idx, question in enumerate(questions, start=1):
+                print(f"  {idx}. {question}")
+                answer = input("  Your answer: ").strip()
+                answers.append(answer)
+
+            payload = Command(resume=answers)
 
     brief = _serialize(result.get("brief"))
     brief_md = render_brief_markdown(brief) if brief else ""
