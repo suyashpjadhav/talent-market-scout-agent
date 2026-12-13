@@ -325,6 +325,7 @@ def make_search_jobs_tool(
     query_log: Optional[list[dict[str, Any]]] = None,
 ):
     """Create a LangChain @tool bound to a run-scoped JSearchClient and posting collector."""
+    query_pages: dict[str, int] = {}
 
     @tool
     def search_jobs(
@@ -364,12 +365,21 @@ def make_search_jobs_tool(
             if collector is not None:
                 collector.extend(postings)
             if query_log is not None:
+                q_key = f"{query.strip().lower()}|{country.strip().lower()}|{date_posted.strip().lower()}"
+                if cursor:
+                    page_num = query_pages.get(q_key, 1) + 1
+                    query_pages[q_key] = page_num
+                    page_label = f"{page_num} via cursor"
+                else:
+                    query_pages[q_key] = 1
+                    page_label = "1"
                 query_log.append(
                     {
                         "query": query,
                         "country": country,
                         "date_posted": date_posted,
                         "num_pages": num_pages,
+                        "page_label": page_label,
                         "cached": from_cache,
                         "results": len(postings),
                     }

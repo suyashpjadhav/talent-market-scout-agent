@@ -157,9 +157,10 @@ def fetch_postings_node(
 
     run_notes: list[str] = []
     for entry in query_log:
+        page_label = entry.get("page_label", "1")
         run_notes.append(
-            f"Query '{entry['query']}' (country={entry['country']}, date_posted={entry['date_posted']}, "
-            f"pages={entry['num_pages']}, cached={entry['cached']}) -> {entry['results']} postings"
+            f"Query '{entry['query']}' (page {page_label}, country={entry['country']}, "
+            f"date_posted={entry['date_posted']}, cached={entry['cached']}) -> {entry['results']} postings"
         )
     if not query_log and client.pages_remaining <= 0:
         run_notes.append("Fetch skipped: live page budget already exhausted.")
