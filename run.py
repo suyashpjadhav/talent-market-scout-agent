@@ -33,6 +33,9 @@ def main() -> int:
         "clarification_round": 0,
         "qa_log": [],
         "assumptions": [],
+        "postings": [],
+        "fetch_attempts": 0,
+        "pages_used": 0,
         "run_notes": [],
     }
 
@@ -59,11 +62,18 @@ def main() -> int:
 
         payload = Command(resume=answers)
 
+    postings = result.get("postings", [])
     output = {
         "thread_id": thread_id,
         "request": _serialize(result.get("request")),
+        "search_plan": result.get("search_plan"),
+        "postings_count": len(postings),
+        "sample_titles": [p.get("title") for p in postings[:5]],
+        "fetch_attempts": result.get("fetch_attempts", 0),
+        "pages_used": result.get("pages_used", 0),
         "qa_log": result.get("qa_log", []),
         "assumptions": result.get("assumptions", []),
+        "run_notes": result.get("run_notes", []),
     }
     print("\nFinal state:")
     print(json.dumps(output, indent=2))
