@@ -1,6 +1,7 @@
 import os
 import threading
 import uuid
+from pathlib import Path
 from typing import Any, Literal, Optional
 
 from dotenv import load_dotenv
@@ -172,6 +173,7 @@ def _validate_resume_value(intr: dict[str, Any], value: Any) -> None:
 
 
 def create_app(llm: Any = None, jsearch_client: Any = None, store: Any = None) -> FastAPI:
+    Path(".cache").mkdir(parents=True, exist_ok=True)
     app = FastAPI(title="Talent Market Scout API")
     app.add_middleware(
         CORSMiddleware,

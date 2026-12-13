@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: talent-market-scout-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: LLM_PROVIDER
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: LLM_FALLBACK_MODEL
+        sync: false
+      - key: LLM_CACHE
+        sync: false
+      - key: RAPIDAPI_KEY
+        sync: false
+      - key: JSEARCH_OFFLINE
+        sync: false
+      - key: MAX_PAGES_PER_RUN
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
