@@ -110,9 +110,39 @@ def test_confidence_and_outlook_functions():
     assert confidence_for_count(10) == "Medium"
     assert confidence_for_count(9) == "Low"
 
-    assert compute_outlook_label(relevant_count=40, distinct_employers=15, recency_30d_share=0.8, disclosure_rate=0.5)[0] == "Favourable"
-    assert compute_outlook_label(relevant_count=18, distinct_employers=8, recency_30d_share=0.5, disclosure_rate=0.2)[0] == "Competitive"
-    assert compute_outlook_label(relevant_count=3, distinct_employers=2, recency_30d_share=0.3, disclosure_rate=0.0)[0] == "Hard to fill"
+    # Low hiring pressure -> Favourable
+    assert compute_outlook_label(
+        relevant_count=5,
+        pages_fetched=2,
+        distinct_employers=3,
+        recency_30d_share=0.2,
+        recency_7d_share=0.0,
+        seniority_ask_share=0.0,
+    )[0] == "Favourable"
+
+    # Many employers + very recent postings must NOT be Favourable
+    label_busy, score_busy = compute_outlook_label(
+        relevant_count=34,
+        pages_fetched=4,
+        distinct_employers=32,
+        recency_30d_share=1.0,
+        recency_7d_share=0.65,
+        seniority_ask_share=0.35,
+    )
+    assert label_busy in {"Competitive", "Hard to fill"}
+    assert label_busy != "Favourable"
+    assert score_busy >= 35
+
+    # High pressure -> Hard to fill
+    assert compute_outlook_label(
+        relevant_count=40,
+        pages_fetched=4,
+        distinct_employers=30,
+        recency_30d_share=1.0,
+        recency_7d_share=0.8,
+        seniority_ask_share=0.7,
+        above_median_pay_signal=True,
+    )[0] == "Hard to fill"
 
 
 def test_synthetic_250_postings_send_batching_path():
@@ -240,17 +270,71 @@ def test_low_data_brief_overwrites_numbers_and_renders_markdown():
 
     assert brief["recommendations"]["job_title"] == "Niche Analyst"
     assert brief["recommendations"]["salary_band"] is None
-    assert brief["recommendations"]["top_skills"] == ["sql"]
-    assert brief["hiring_outlook"]["label"] == "Hard to fill"
+    assert brief["recommendations"]["top_skills"] == ["SQL"]
+    assert brief["hiring_outlook"]["label"] == "Favourable"
     assert brief["insights"][0]["confidence"] == "Low"
     assert brief["insights"][0]["posting_count"] == 3
     assert brief["insights"][1]["posting_count"] == 0
     assert brief["run_notes"]["postings_analysed"] == 3
 
     md = render_brief_markdown(brief)
-    assert "Hard to fill" in md
+    assert "# Talent Market Brief: Niche Analyst, Pune" in md
     assert "Not available (no pay data disclosed)" in md
     assert "Postings Analysed:** 3" in md
+    assert "Page Budget:" in md
+
+
+def test_write_brief_jargon_postcheck_retries_once():
+    postings = [Posting(id="p1", title="Data Analyst", employer="A").model_dump()]
+    numbers = compute_numbers(postings, target_currency="INR")
+    skills = merge_skills([{"posting_id": "p1", "skills": ["sql"]}], total_postings=1)
+    analysis = {**numbers, "skills": skills}
+
+    calls = {"n": 0}
+
+    class JargonThenCleanLLM:
+        def with_structured_output(self, _schema: Any, **_kwargs: Any):
+            def _respond(_pv):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return MarketBrief(
+                        summary="Sample of 1 posting; postings_with_pay is 0.",
+                        insights=[
+                            Insight(text="1 posting found.", dimension="demand", confidence="Low", posting_count=1),
+                            Insight(text="disclosure_rate is 0.00.", dimension="pay", confidence="Low", posting_count=0),
+                            Insight(text="SQL share 0.2059.", dimension="skills", confidence="Low", posting_count=1),
+                        ],
+                        recommendations=Recommendations(job_title="Data Analyst", top_skills=["SQL"]),
+                        hiring_outlook=HiringOutlook(label="Favourable", reason="Based on demand signals."),
+                        run_notes=RunNotes(postings_analysed=1, fetch_attempts=1),
+                    )
+                return MarketBrief(
+                    summary="In a sample of 1 posting fetched (page budget 8), 1 employer is hiring.",
+                    insights=[
+                        Insight(text="In a sample of 1 posting fetched (page budget 8), 1 employer is hiring.", dimension="demand", confidence="Low", posting_count=1),
+                        Insight(text="None of the 1 postings disclosed a salary, so no pay band can be given.", dimension="pay", confidence="Low", posting_count=0),
+                        Insight(text="SQL appears in 1 of 1 postings (100%).", dimension="skills", confidence="Low", posting_count=1),
+                    ],
+                    recommendations=Recommendations(job_title="Data Analyst", top_skills=["SQL"]),
+                    hiring_outlook=HiringOutlook(label="Favourable", reason="Low hiring pressure based on demand signals."),
+                    run_notes=RunNotes(postings_analysed=1, fetch_attempts=1),
+                )
+
+            return RunnableLambda(_respond)
+
+    state = {
+        "request": HiringRequest(role="Data Analyst", location="Bangalore", country_code="in", currency="INR"),
+        "analysis": analysis,
+        "qa_log": [],
+        "assumptions": [],
+        "run_notes": [],
+        "fetch_attempts": 1,
+        "pages_used": 0,
+    }
+    out = write_brief_node(state, llm=JargonThenCleanLLM())
+    assert calls["n"] == 2
+    assert "postings_with_pay" not in out["brief"]["summary"]
+    assert "0.2059" not in out["brief"]["insights"][2]["text"]
 
 
 def test_malformed_output_retries_then_falls_back(monkeypatch):
@@ -284,9 +368,12 @@ def test_malformed_output_retries_then_falls_back(monkeypatch):
         {
             "outlook_label": "Competitive",
             "job_title": "Data Analyst",
+            "postings_count": 0,
+            "page_budget": 8,
             "request_json": "{}",
             "analysis_json": "{}",
             "run_notes_json": "{}",
+            "extra_instruction": "",
         },
         MarketBrief,
         llm=FakeModel(bad_primary),
