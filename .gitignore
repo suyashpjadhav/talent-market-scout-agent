@@ -10,4 +10,5 @@ node_modules/
 .next/
 *.pdf
 tmp_run/
+tmp_e2e/
 out/
