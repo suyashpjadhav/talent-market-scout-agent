@@ -1,0 +1,69 @@
+import json
+import sys
+import uuid
+from typing import Any
+
+from dotenv import load_dotenv
+from langgraph.types import Command
+
+from agent.graph import build_graph
+
+
+def _serialize(obj: Any) -> Any:
+    if hasattr(obj, "model_dump"):
+        return obj.model_dump()
+    return obj
+
+
+def main() -> int:
+    load_dotenv()
+
+    if len(sys.argv) < 2 or not sys.argv[1].strip():
+        print('Usage: python run.py "<hiring request>"')
+        return 1
+
+    raw_request = " ".join(sys.argv[1:]).strip()
+    thread_id = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": thread_id}}
+
+    graph = build_graph()
+    payload: Any = {
+        "raw_request": raw_request,
+        "clarification_round": 0,
+        "qa_log": [],
+        "assumptions": [],
+        "run_notes": [],
+    }
+
+    while True:
+        result = graph.invoke(payload, config=config)
+        interrupts = result.get("__interrupt__")
+        if not interrupts:
+            break
+
+        intr = interrupts[0]
+        value = intr.value if hasattr(intr, "value") else intr
+        questions = value.get("questions", []) if isinstance(value, dict) else []
+
+        print("\nClarification needed:")
+        answers: list[str] = []
+        for idx, question in enumerate(questions, start=1):
+            print(f"  {idx}. {question}")
+            answer = input("  Your answer: ").strip()
+            answers.append(answer)
+
+        payload = Command(resume=answers)
+
+    output = {
+        "thread_id": thread_id,
+        "request": _serialize(result.get("request")),
+        "qa_log": result.get("qa_log", []),
+        "assumptions": result.get("assumptions", []),
+    }
+    print("\nFinal state:")
+    print(json.dumps(output, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
