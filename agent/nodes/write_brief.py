@@ -94,19 +94,28 @@ def _build_computed_insights(
                 f"({comp['postings_with_pay']} of {total} postings disclosed pay)."
             )
 
+    no_skills_count = max(0, total - int(skills.get("postings_with_skills", 0)))
     if top_skills_list:
         lead = top_skills_list[0]
         lead_name = lead.get("display_name") or display_skill_name(lead["skill"])
         lead_pct = round((lead["count"] / total) * 100) if total > 0 else 0
-        fallback_skills = f"{lead_name} appears in {lead['count']} of {total} postings ({lead_pct}%)."
+        base_skills = f"{lead_name} appears in {lead['count']} of {total} postings ({lead_pct}%)"
+        if no_skills_count > 0:
+            noun = "posting" if no_skills_count == 1 else "postings"
+            fallback_skills = f"{base_skills}; {no_skills_count} {noun} listed no specific skills."
+        else:
+            fallback_skills = f"{base_skills}."
     else:
         fallback_skills = "No recurring technical skills were extracted from the analysed postings."
 
-    skills_text = (
-        by_dim["skills"].text
-        if "skills" in by_dim and by_dim["skills"].text.strip()
-        else fallback_skills
-    )
+    draft_skills = by_dim["skills"].text.strip() if "skills" in by_dim and by_dim["skills"].text else ""
+    if not draft_skills or "with skills" in draft_skills.lower():
+        skills_text = fallback_skills
+    elif no_skills_count > 0 and "no specific skills" not in draft_skills.lower() and "no extractable skills" not in draft_skills.lower():
+        noun = "posting" if no_skills_count == 1 else "postings"
+        skills_text = draft_skills.rstrip(".") + f"; {no_skills_count} {noun} listed no specific skills."
+    else:
+        skills_text = draft_skills
 
     return [
         Insight(
@@ -127,7 +136,7 @@ def _build_computed_insights(
             text=skills_text,
             dimension="skills",
             confidence=skills["confidence"],
-            posting_count=skills["postings_with_skills"],
+            posting_count=total,
             sample_posting_ids=skill_sample_ids,
         ),
     ]
@@ -226,6 +235,7 @@ def write_brief_node(state: AgentState, llm: Any = None) -> dict[str, Any]:
         outlook_score=OutlookScoreBreakdown.model_validate(outlook.get("breakdown") or {}),
         queries_run=run_notes_raw,
         assumptions=assumptions,
+        preferences_used=list(state.get("preferences_used", [])),
         data_source="JSearch /search-v2",
     )
 
