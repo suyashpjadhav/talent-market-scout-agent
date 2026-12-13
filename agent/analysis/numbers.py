@@ -226,12 +226,12 @@ def compute_numbers(
     if pay_count == 0:
         median_val = p25_val = p75_val = None
     elif pay_count == 1:
-        median_val = p25_val = p75_val = round(annual_salaries[0], 2)
+        median_val = p25_val = p75_val = float(round(annual_salaries[0]))
     else:
-        median_val = round(statistics.median(annual_salaries), 2)
+        median_val = float(round(statistics.median(annual_salaries)))
         q25, _, q75 = statistics.quantiles(annual_salaries, n=4, method="inclusive")
-        p25_val = round(q25, 2)
-        p75_val = round(q75, 2)
+        p25_val = float(round(q25))
+        p75_val = float(round(q75))
 
     disclosure_rate = round(pay_count / total, 4) if total > 0 else 0.0
     recency_30d_share = (len(within_30d_ids) / total) if total > 0 else 0.0
