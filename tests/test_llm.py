@@ -230,3 +230,15 @@ def test_gemini_per_day_429_skips_retry_and_falls_back(monkeypatch):
         assert False, "Expected LLMUnavailableError"
     except LLMUnavailableError as exc:
         assert "gemini-3.1-flash-lite" in str(exc)
+
+
+def test_empty_model_env_vars_fall_back_to_defaults(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "google")
+    monkeypatch.setenv("LLM_MODEL", "")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "   ")
+    assert llm_module.get_model_names() == ("gemini-3.5-flash", "gemini-3.5-flash-lite")
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_MODEL", "")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "")
+    assert llm_module.get_model_names() == ("gpt-5.4-mini", "gpt-5.4-nano")

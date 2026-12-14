@@ -169,3 +169,13 @@ def test_api_llm_unavailable_sets_error_status():
     state = _poll_until_settled(client, thread_id)
     assert state["status"] == "error"
     assert state["error"] == "Model quota exhausted, try again later"
+
+
+def test_empty_allowed_origins_falls_back_to_default(monkeypatch):
+    from api.main import _allowed_origins
+
+    monkeypatch.setenv("ALLOWED_ORIGINS", "")
+    assert _allowed_origins() == ["http://localhost:3000"]
+
+    monkeypatch.setenv("ALLOWED_ORIGINS", " ,  ")
+    assert _allowed_origins() == ["http://localhost:3000"]
