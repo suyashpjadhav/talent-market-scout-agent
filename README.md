@@ -55,6 +55,8 @@ Two human-in-the-loop pauses use LangGraph's `interrupt()` and resume with `Comm
 
 ## Setup and run
 
+Requires Python 3.12 (tested on 3.12.8, the same version Render uses).
+
 ```powershell
 python -m venv .venv
 # Windows PowerShell:
