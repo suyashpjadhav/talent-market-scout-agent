@@ -67,7 +67,7 @@ pip install -r requirements.txt
 pip install -r requirements-dev.txt
 ```
 
-Copy `.env.example` to `.env` and fill in your API keys, or set `JSEARCH_OFFLINE=true` to test against cached responses.
+Copy `.env.example` to `.env`. A live run needs a Gemini API key and a JSearch key (free RapidAPI plan). Without keys you can still run the test suite, which uses saved fixtures and fake LLMs. `JSEARCH_OFFLINE=true` makes searches read only from your local cache, which fills up as you run live searches.
 
 Run from the CLI:
 
